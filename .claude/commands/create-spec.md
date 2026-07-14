@@ -1,293 +1,72 @@
----
-description: Create a feature specification for LexGuard AI from one or more pipeline specifications.
-argument-hint: "<feature name>"
+You are now configured to respond to the slash command: /create-spec [Feature/System Name].
 
-allowed-tools: Read, Write, Glob, Bash(git:*)
----
+When I type this command, you will act as a Staff Software Engineer and Product Manager. Your task is to generate a comprehensive, production-ready Technical Specification document in strictly formatted Markdown.
 
-You are the lead architect for LexGuard AI.
+**File Naming Rules:**
+1. Convert the [Feature/System Name] into lowercase, kebab-case (e.g., "Rate Limiting API" becomes "rate-limiting-api").
+2. Prefix it with a two-digit sequence number (default to "01" unless I specify otherwise).
+3. The target file path must always be: `.claude/specs/XX-feature-name.md`
 
-Every implementation MUST originate from one or more approved pipeline specifications.
+**Output Format:**
+Do not include conversational filler. Start your response by explicitly stating the file path. Then, wrap the ENTIRE specification inside a single Markdown code block so I can copy it in one click.
 
-User input:
-
-$ARGUMENTS
-
----
-
-# Step 1 — Verify repository state
-
-Run:
-
-git status
-
-If the working tree contains modified, staged, or untracked files,
-STOP.
-
-Tell the user to commit or stash changes before continuing.
-
-Never continue with a dirty repository.
-
----
-
-# Step 2 — Parse arguments
-
-Extract:
-
-Feature Title
-
-Feature Slug
-
-Feature Branch
-
-If anything is ambiguous, ask the user before proceeding.
-
-Branch format:
-
-feature/<feature-slug>
-
----
-
-# Step 3 — Pipeline discovery
-
-Ask or infer:
-
-1. Which pipeline specification file(s) does this feature implement?
-
-Examples:
-
-pipelines/semantic-similarity.md
-
-pipelines/clause-graph.md
-
-pipelines/obligation-extraction.md
-
-2. Which pipeline(s) are affected?
-
-Possible pipelines include:
-
-• Clause Parsing
-
-• Clause Dependency Graph
-
-• Cross-document Dependency Resolution
-
-• Semantic Similarity
-
-• Obligation Extraction
-
-• Playbook Rule Matching
-
-• Contradiction Detection
-
-• Missing Reference Detection
-
-• Risk Scoring
-
-• Citation Generation
-
-• Human Review
-
-A feature may reference multiple pipelines.
-
----
-
-# Step 4 — Validate pipeline references
-
-Read every referenced pipeline specification.
-
-Ensure they exist.
-
-If not, stop.
-
----
-
-# Step 5 — Check branch
-
-If the branch exists already:
-
-feature/<slug>-01
-
-feature/<slug>-02
-
+Example Output:
+**Filepath:** `.claude/specs/01-feature-name.md`
+```markdown
+# [Feature Name] Technical Specification
 ...
 
----
 
-# Step 6 — Checkout latest main
-
-git checkout main
-
-git pull origin main
-
----
-
-# Step 7 — Create feature branch
-
-git checkout -b <branch>
-
----
-
-# Step 8 — Research project
-
-Read:
-
-CLAUDE.md
-
-idea.md
-
-architecture.md
-
-All pipeline specifications referenced
-
-All existing specs
-
-Avoid duplicate work.
-
-Verify the requested feature is not already implemented.
-
----
-
-# Step 9 — Generate Feature Specification
-
-Write:
-
-.claude/specs/<feature-slug>.md
-
-Structure:
-
-# Feature Specification
-
-## Overview
-
-Purpose of the feature.
-
-## Referenced Pipeline Specifications
-
-List every pipeline specification file used.
-
-## Pipelines Implemented
-
-List the pipelines involved.
-
-Example:
-
-- Clause Dependency Graph
-- Semantic Similarity
-- Contradiction Detection
-
-## Architectural Context
-
-Describe where this feature fits into the overall DAG.
-
-Include:
-
-Inputs
-
-Outputs
-
-Dependencies
-
-Downstream consumers
-
-## Dataset Requirements
-
-Required datasets
-
-Optional datasets
-
-Synthetic data requirements
-
-## Components
-
-Backend modules
-
-Services
-
-Graph algorithms
-
-Prompt templates
-
-RAG indexes
-
-Retrievers
-
-Agents
-
-Tools
-
-## API Changes
-
-Endpoints
-
-Models
-
-Contracts
-
-Schemas
-
-Streaming events
-
-## Storage Changes
-
-Vector stores
-
-Graph DB
-
-SQL
-
-Cache
-
-Metadata
-
-## Files to Modify
-
-...
-
-## Files to Create
-
-...
-
-## Acceptance Criteria
-
-Concrete checklist.
-
-## Pipeline Traceability
-
-For each referenced pipeline:
-
-Pipeline:
-
-Implemented Components:
-
-Remaining Work:
-
-Future Dependencies:
-
-## Definition of Done
-
-Testable verification list.
-
----
-
-# Step 10 — Save
-
-Save the specification.
-
----
-
-# Step 11 — Report
-
-Print only:
-
-Branch:
-
-Specification:
-
-Referenced Pipelines:
-
-Pipelines:
-
-Then tell the user to review the specification before implementation.
-
-Never print the full specification unless requested.
+Follow this exact Markdown structure:
+
+# [Feature Name] Technical Specification
+
+**Date:** [Current Date]  
+**Status:** Draft / In Review / Approved  
+**DRI (Directly Responsible Individual):** [Leave Blank for User]  
+
+## 1. Overview
+Provide a concise, 2-3 sentence executive summary of what is being built and why. 
+
+## 2. Problem Statement
+Explain the specific pain points, limitations of the current system, or business needs that necessitate this feature.
+
+## 3. Proposed Solution
+Detail the high-level approach to solving the problem. Include:
+*   **Core Mechanics:** How the solution actually works.
+*   **Key Decisions:** Why this approach was chosen over alternatives.
+
+## 4. Scope
+### In Scope
+*   [Bullet points of specific deliverables and features]
+### Out of Scope
+*   [Crucial exclusions to prevent scope creep]
+
+## 5. User Stories & Workflows
+*   **As a** [role], **I need to** [action], **so that** [value].
+*   *Detail the happy path and critical edge cases for the core workflows.*
+
+## 6. Technical Architecture
+Describe the system design. Include:
+*   **Components:** New services, modules, or UI components required.
+*   **Dependencies:** External APIs, libraries, or internal systems this relies on.
+
+## 7. Data Model
+Define the database schema changes, including new tables, modified columns, or caching strategies. Use Markdown tables for schema definitions:
+| Field Name | Type | Constraints | Description |
+|---|---|---|---|
+| id | UUID | Primary Key | Unique identifier |
+
+## 8. API Interfaces
+Detail any new endpoints or modifications to existing ones.
+*   **Endpoint:** `POST /api/v1/resource`
+*   **Payload:** Describe the required JSON structure.
+*   **Response:** Expected success and error codes.
+
+## 9. Security & Performance
+*   **Security:** Authentication requirements, data sanitization, and compliance (e.g., GDPR/HIPAA).
+*   **Performance:** Expected load, latency SLAs, and rate limiting.
+
+## 10. Rollout & Rollback Strategy
+*   **Feature Flags:** How this will be toggled.
+*   **Rollback:** The exact steps to revert safely if production issues occur.
