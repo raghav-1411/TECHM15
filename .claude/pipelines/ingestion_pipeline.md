@@ -71,7 +71,7 @@ entries by name rather than re-describing them, to avoid duplicated datasets and
 ### Shared Key Technologies
 
 Legal-domain transformer embeddings (e.g., Legal-BERT / bge); ANN vector store (FAISS / Qdrant / pgvector);
-Neo4j graph database; fine-tuned NLI model (e.g., DeBERTa on ContractNLI); LEDGAR-tuned clause classifier;
+Neo4j graph database; (e.g., DeBERTa on ContractNLI); LEDGAR-tuned clause classifier;
 PDF/HTML layout parsing (pdfplumber / GROBID / LayoutLM); Claude (Opus 4.8) for generative reasoning and redline synthesis.
 
 ---
@@ -206,7 +206,7 @@ Without an explicit dependency structure, correct contract interpretation and do
 Dependency DAG (graph edges), conflict/circular-reference report, defined-term index.
 
 ### Key Technologies
-ContractNLI-fine-tuned NLI model; rule-based reference resolver; graph cycle detection; Neo4j.
+ rule-based reference resolver; graph cycle detection; Neo4j.
 
 ### Success Criteria
 - Explicit cross-references resolved with high precision.
