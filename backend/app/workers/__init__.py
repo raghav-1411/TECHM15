@@ -182,3 +182,141 @@ def ingest_document(
     except Exception as exc:
         logger.error("ingest_document task failed for %s: %s", document_id, exc)
         raise self.retry(exc=exc)
+
+
+def _session_factory():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    settings = get_settings()
+    engine = create_engine(
+        settings.DATABASE_URL,
+        connect_args={"check_same_thread": False} if "sqlite" in settings.DATABASE_URL else {},
+    )
+    return sessionmaker(bind=engine, autocommit=False, autoflush=False)
+
+
+@celery_app.task(
+    name="lexguard.run_dependency_detection",
+    bind=True,
+    max_retries=2,
+    default_retry_delay=30,
+)
+def run_dependency_detection(
+    self: Any,
+    document_id: str,
+    force: bool = False,
+    nli_backend: str | None = None,
+) -> dict:
+    """Celery task: run the full P2 clause-dependency detection for a document."""
+    from dataclasses import asdict
+
+    from app.db.clients import get_neo4j_driver
+    from app.graph.dependency import DependencyResolver
+
+    logger.info("Celery run_dependency_detection task started: document_id=%s", document_id)
+
+    SessionLocal = _session_factory()
+    db = SessionLocal()
+    try:
+        resolver = DependencyResolver(nli_backend_override=nli_backend)
+        result = resolver.run(
+            document_id=document_id, db=db, driver=get_neo4j_driver(), force=force
+        )
+        db.commit()
+        logger.info(
+            "Celery run_dependency_detection complete: document_id=%s edges=%d",
+            document_id,
+            len(result.edge_ids),
+        )
+        return asdict(result)
+    except Exception as exc:
+        db.rollback()
+        logger.error("run_dependency_detection task failed for %s: %s", document_id, exc)
+        raise self.retry(exc=exc)
+    finally:
+        db.close()
+
+
+@celery_app.task(
+    name="lexguard.run_compliance_evaluation",
+    bind=True,
+    max_retries=2,
+    default_retry_delay=30,
+)
+def run_compliance_evaluation(
+    self: Any,
+    document_id: str,
+    playbook_id: str,
+    playbook_version: int,
+) -> dict:
+    """Celery task: run the full P4 playbook-compliance evaluation for a document."""
+    from app.agents.compliance_agent import ComplianceEvaluator
+    from app.db.clients import get_neo4j_driver, get_qdrant_client
+
+    logger.info("Celery run_compliance_evaluation task started: document_id=%s", document_id)
+
+    SessionLocal = _session_factory()
+    db = SessionLocal()
+    try:
+        evaluator = ComplianceEvaluator()
+        result = evaluator.run(
+            document_id=document_id,
+            db=db,
+            playbook_id=playbook_id,
+            playbook_version=playbook_version,
+            qdrant_client=get_qdrant_client(),
+            driver=get_neo4j_driver(),
+        )
+        db.commit()
+        logger.info("Celery run_compliance_evaluation complete: document_id=%s", document_id)
+        return result.model_dump() if hasattr(result, "model_dump") else result
+    except Exception as exc:
+        db.rollback()
+        logger.error("run_compliance_evaluation task failed for %s: %s", document_id, exc)
+        raise self.retry(exc=exc)
+    finally:
+        db.close()
+
+
+@celery_app.task(
+    name="lexguard.run_redline_generation",
+    bind=True,
+    max_retries=2,
+    default_retry_delay=30,
+)
+def run_redline_generation(
+    self: Any,
+    finding_id: str,
+    max_retries: int | None = None,
+) -> dict:
+    """Celery task: run the full P5 redline generation for a finding."""
+    from app.agents.redline_agent import RedlineGenerator
+    from app.db.clients import get_neo4j_driver, get_qdrant_client
+
+    logger.info("Celery run_redline_generation task started: finding_id=%s", finding_id)
+
+    SessionLocal = _session_factory()
+    db = SessionLocal()
+    try:
+        generator = RedlineGenerator()
+        rows = generator.generate(
+            finding_id=finding_id,
+            db=db,
+            max_retries=max_retries,
+            qdrant_client=get_qdrant_client(),
+            driver=get_neo4j_driver(),
+        )
+        db.commit()
+        logger.info(
+            "Celery run_redline_generation complete: finding_id=%s redlines=%d",
+            finding_id,
+            len(rows),
+        )
+        return {"finding_id": finding_id, "count": len(rows)}
+    except Exception as exc:
+        db.rollback()
+        logger.error("run_redline_generation task failed for %s: %s", finding_id, exc)
+        raise self.retry(exc=exc)
+    finally:
+        db.close()

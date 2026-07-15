@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **LexGuard AI** — Enterprise Contract & SOW Risk Analyzer built for the Tech Mahindra CODE Hackathon (Challenge 4). A hybrid neuro-symbolic platform: deterministic graph algorithms for contract dependency reasoning + an LLM only where language understanding is genuinely required + human-in-the-loop review.
 
-**Note on naming:** `app/llm/gemini.py` is named for the original spec but the actual backend is **Anthropic Claude** (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` in `app/config.py`). Don't be misled by the filename or by README/badge references to Gemini — those are stale relative to the implementation.
+**Note on naming:** `app/llm/gemini.py` is named for the original spec but the actual backend is **Anthropic Claude**, called via the `anthropic` SDK — but the settings/env vars that configure it kept their original names: `GEMINI_API_KEY`, `GEMINI_MODEL` in `app/config.py` / `backend/.env.example`. Don't be misled by the filename, the setting names, or by README/badge references to Gemini — set `GEMINI_API_KEY` (not `ANTHROPIC_API_KEY`) to configure the Claude backend.
 
 ## Commands
 
@@ -80,7 +80,7 @@ Use `/create-spec` to draft a new numbered spec, `/plan <NN>` to turn a spec int
 
 | Module | Role |
 |---|---|
-| `app/main.py` | `create_app()` factory; CORS; routers currently mounted: `health`, `documents`, `dependencies`, `families`, `compliance`, `redlines` (all under `/api/v1`) |
+| `app/main.py` | `create_app()` factory; CORS; routers currently mounted: `health`, `documents`, `dependencies`, `families`, `compliance`, `redlines`, `citations` (all under `/api/v1`) |
 | `app/config.py` | `Settings` via pydantic-settings; `get_settings()` is the only source — never read `os.environ` directly |
 | `app/constants.py` | Domain enums, one class per phase's edge/status types (`P1EdgeType`, `P2EdgeType`, `P3EdgeType`, `P4EdgeType`, `P5EdgeType`, `Severity`, `RiskCategory`, `NLILabel`, …) |
 | `app/llm/gemini.py` | **The only file that calls the Anthropic API** — `generate_structured()` takes a JSON schema; raises `LLMRefusal` on `stop_reason='refusal'` |
@@ -88,7 +88,7 @@ Use `/create-spec` to draft a new numbered spec, `/plan <NN>` to turn a spec int
 | `app/graph/` | `reference_parser.py`, `graph_builder.py`, `edge_writer.py`, `cycle_detector.py`, `dependency.py`, `defined_terms.py`, `nli_adapter.py`, `queries.py` (canonical Cypher) |
 | `app/compare/` | `candidate_pairer.py`, `role_classifier.py`, `relationship_classifier.py`, `priority_resolver.py`, `completeness_gate.py`, `word_diff.py`, `msa_vs_sow.py` |
 | `app/risk_engine/` | `retrieval.py`, `scoring.py`, `unfair_tos.py` |
-| `app/agents/` | `dependency_agent.py` (function-style, `Dict[str, Any]` state in/out), `compliance_agent.py` (`ComplianceEvaluator` class), `redline_agent.py` (`RedlineGenerator` class) — no supervisor/LangGraph topology exists yet |
+| `app/agents/` | `dependency_agent.py` (function-style, `Dict[str, Any]` state in/out), `compliance_agent.py` (`ComplianceEvaluator` class), `redline_agent.py` (`RedlineGenerator` class), `citation_agent.py` (source-citation grounding, sets `Finding.grounding_verified`) — no supervisor/LangGraph topology exists yet |
 | `app/services/` | `embedding.py` (`get_embedding_service()`, local BGE model), `nli.py` (`get_nli_service()`, local DeBERTa or `NLI_BACKEND=claude`) |
 | `app/workflows/ingest.py` | `run_ingest()` — the end-to-end ingestion orchestration (parse → persist sections/clauses → embed/upsert → context file) |
 | `app/db/models.py` | ORM: `User`, `Document`, `ClauseRecord`, `SectionRecord`, `StructuredTableRecord`, `Finding`, `ReviewAction`, `Playbook`/`PlaybookRule`, `DependencyEdge`, `DefinedTermRecord`, `ConflictReport`, `DocumentFamily`/`FamilyMember`/`DocumentRoleLabel`, `AlignmentEdge`, `EvidenceGap`, `PriorityResolution`, `ProposedRedline`, `AuditEvent` (hash-chained) |
