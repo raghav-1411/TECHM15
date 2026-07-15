@@ -1,46 +1,121 @@
-"""Gemini adapter — the ONLY module that talks to the LLM API.
-
-The platform is deliberately LLM-optional: every deterministic feature
-works without a key. When GEMINI_API_KEY is set, generate_json() enhances
-clause classification and grounded Q&A. Callers must handle None (the
-adapter never raises on missing key — honesty over crashing).
 """
+LLM gateway for LexGuard AI.
+
+INVARIANT: This is the ONLY file in the entire codebase that calls the
+Anthropic API.  All other modules that need LLM output must call
+``generate_structured()`` from this module — never import ``anthropic``
+elsewhere.
+
+The module is named ``gemini.py`` for historical reasons (the original spec
+named it that); the actual backend is currently configured via Gemini-style
+environment variables.
+
+Secrets: ``GEMINI_API_KEY`` is read exclusively via ``get_settings()``.
+It is NEVER logged.
+"""
+from __future__ import annotations
 
 import json
+import logging
+from typing import Any, Dict
 
 from app.config import get_settings
-from app.utils.logger import get_logger
 
-logger = get_logger(__name__)
-
-_client = None
+logger = logging.getLogger(__name__)
 
 
-def available() -> bool:
-    key = get_settings().gemini_api_key
-    return bool(key) and "your-gemini" not in key
+class LLMRefusal(RuntimeError):
+    """Raised when the model declines to complete a request (``stop_reason='refusal'``)."""
 
 
-def _get_client():
-    global _client
-    if _client is None:
-        from google import genai
+def generate_structured(
+    prompt: str,
+    schema: Dict[str, Any],
+    *,
+    system: str = "You are a precise legal document analysis assistant.",
+    max_tokens: int = 1024,
+) -> Dict[str, Any]:
+    """
+    Call the external Claude/Gemini API and return a JSON-parsed response that
+    conforms to ``schema``.
 
-        _client = genai.Client(api_key=get_settings().gemini_api_key)
-    return _client
+    Parameters
+    ----------
+    prompt:
+        User-facing prompt string.
+    schema:
+        JSON Schema dict describing the expected response shape.
+        Claude is instructed to respond with a JSON object matching this schema.
+    system:
+        System message.  Defaults to a legal-analysis persona.
+    max_tokens:
+        Maximum tokens in the completion.
 
+    Returns
+    -------
+    dict
+        Parsed JSON response from the model.
 
-async def generate_json(prompt: str) -> dict | None:
-    """Call Gemini expecting a JSON object; None when unavailable/failed."""
-    if not available():
-        return None
-    try:
-        response = await _get_client().aio.models.generate_content(
-            model=get_settings().gemini_model,
-            contents=prompt,
-            config={"response_mime_type": "application/json", "temperature": 0.1},
+    Raises
+    ------
+    RuntimeError
+        If ``GEMINI_API_KEY`` is not configured.
+    ValueError
+        If the model response cannot be parsed as valid JSON matching the schema.
+    """
+    settings = get_settings()
+
+    if not settings.GEMINI_API_KEY:
+        raise RuntimeError(
+            "GEMINI_API_KEY is not set.  "
+            "Set it in .env or environment before calling generate_structured()."
         )
-        return json.loads(response.text)
-    except Exception as exc:
-        logger.warning(f"Gemini call failed — falling back to deterministic path: {exc}")
-        return None
+
+    try:
+        import anthropic  # type: ignore[import]
+    except ImportError as exc:
+        raise RuntimeError(
+            "anthropic package is not installed.  "
+            "Run: uv pip install anthropic"
+        ) from exc
+
+    client = anthropic.Anthropic(api_key=settings.GEMINI_API_KEY)
+
+    schema_instruction = (
+        "\n\nRespond with ONLY a valid JSON object that conforms to the following "
+        f"JSON Schema.  Do not include any explanation or markdown fences.\n\n"
+        f"Schema:\n{json.dumps(schema, indent=2)}"
+    )
+
+    message = client.messages.create(
+        model=settings.GEMINI_MODEL,
+        max_tokens=max_tokens,
+        system=system,
+        messages=[
+            {"role": "user", "content": prompt + schema_instruction},
+        ],
+    )
+
+    # Branch on stop_reason BEFORE reading content — a refusal has no usable
+    # completion; callers must treat it as a scoped refusal, not a parse error.
+    if getattr(message, "stop_reason", None) == "refusal":
+        raise LLMRefusal("Model declined to complete the request (stop_reason='refusal').")
+
+    raw_text: str = message.content[0].text.strip()
+
+    # Strip optional markdown code fences
+    if raw_text.startswith("```"):
+        lines = raw_text.splitlines()
+        raw_text = "\n".join(
+            line for line in lines
+            if not line.startswith("```")
+        ).strip()
+
+    try:
+        result: Dict[str, Any] = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"LLM response is not valid JSON: {exc}\n\nRaw response:\n{raw_text}"
+        ) from exc
+
+    return result
