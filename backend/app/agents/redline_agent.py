@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 
+from app.agents import citation_agent
 from app.compare.word_diff import plan_word_diff
 from app.config import get_settings
 from app.constants import ComplianceStatus, NLILabel, RedlineOperation, RedlineStatus
@@ -401,6 +402,8 @@ class RedlineGenerator:
         if existing is None:
             db.add(row)
         db.flush()
+
+        citation_agent.verify_redline(row.redline_id, db)
         return row
 
     def _quote_span(self, clause: ClauseRecord, original_text: str) -> Optional[Dict[str, Any]]:

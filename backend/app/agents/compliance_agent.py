@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Set
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.agents import citation_agent
 from app.config import get_settings
 from app.constants import ComplianceStatus, ReviewActionState
 from app.db.models import (
@@ -353,6 +354,8 @@ class ComplianceEvaluator:
         if existing is None:
             db.add(row)
         db.flush()
+
+        citation_agent.verify_finding(row.id, db)
 
         return ComplianceFinding(
             id=row.id,

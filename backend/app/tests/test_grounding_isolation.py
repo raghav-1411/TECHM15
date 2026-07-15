@@ -1,7 +1,12 @@
 """
-Enforcement test (spec invariant): app.agents.redline_agent.RedlineGenerator
-never writes ProposedRedline.grounding_verified / Finding.grounding_verified —
-that flag is set exclusively by citation_agent (which P5 does not implement).
+Enforcement test (spec invariant): app.agents.redline_agent.RedlineGenerator's
+OWN code never writes ProposedRedline.grounding_verified /
+Finding.grounding_verified — that flag is set exclusively by
+app.agents.citation_agent, which RedlineGenerator._persist() delegates to as
+a distinct call after persisting its own fields (see the
+"INVARIANT: grounding_verified is never touched here" comment in
+redline_agent.py). This also confirms citation_agent correctly grounds (and
+un-grounds) redlines end-to-end.
 """
 from __future__ import annotations
 
@@ -42,7 +47,16 @@ def _seed(db):
     db.commit()
 
 
-def test_redline_agent_never_sets_grounding_verified(db_session, monkeypatch):
+def test_redline_agent_source_never_assigns_grounding_verified():
+    """RedlineGenerator's own persistence code must not set the flag directly."""
+    import inspect
+    from app.agents.redline_agent import RedlineGenerator
+
+    source = inspect.getsource(RedlineGenerator._persist)
+    assert "row.grounding_verified =" not in source
+
+
+def test_redline_agent_delegates_grounding_to_citation_agent(db_session, monkeypatch):
     from app.config import get_settings
 
     get_settings.cache_clear()
@@ -56,13 +70,15 @@ def test_redline_agent_never_sets_grounding_verified(db_session, monkeypatch):
         rows = RedlineGenerator().generate(finding_id="finding-1", db=db_session, max_retries=0)
 
     assert len(rows) >= 1
+    # original_text really is a substring of "Payment shall be net 90 days."
+    # -> citation_agent grounds it during the same call.
     for row in rows:
-        assert row.grounding_verified is False
+        assert row.grounding_verified is True
 
     db_session.commit()
     from app.db.models import ProposedRedline
     persisted = db_session.query(ProposedRedline).filter_by(finding_id="finding-1").all()
     assert persisted
     for row in persisted:
-        assert row.grounding_verified is False
+        assert row.grounding_verified is True
     get_settings.cache_clear()

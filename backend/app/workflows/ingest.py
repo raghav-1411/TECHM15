@@ -1,3 +1,5 @@
+
+
 """
 P1 Ingest Workflow: parse → section → clause → classify → embed → persist.
 
@@ -41,6 +43,7 @@ from app.parser.clause_extractor import extract_clauses
 from app.parser.models import ClauseSpan, TableArtifact
 from app.parser.pdf_parser import has_text_layer, to_canonical_buffer
 from app.parser.section_parser import build_section_tree
+from app.parser.table_extractor import table_payload
 from app.schemas.document import DocumentContext, EvidenceGap, LowConfidenceEntry
 from app.services.embedding import get_embedding_service
 
@@ -509,13 +512,11 @@ def _persist_clauses(
             persisted += 1
 
             # Persist structured table record if this is a table span
-            if span.is_table and span.section_id:
-                # Find the matching table artifact
-                matching_table = next(
-                    (t for t in tables if t.section_id == span.section_id and t.page == span.page),
-                    None,
-                )
+            if span.is_table:
+                matching_table = table_map.get(span.table_id or "")
                 if matching_table:
+                    if span.section_id and matching_table.section_id is None:
+                        matching_table.section_id = span.section_id
                     matching_table.clause_id = stable_id
                     tbl_rec = StructuredTableRecord(
                         id=matching_table.id,
@@ -524,7 +525,7 @@ def _persist_clauses(
                         page=matching_table.page,
                         rows=matching_table.rows,
                         cols=matching_table.cols,
-                        data=matching_table.data,
+                        data=table_payload(matching_table),
                     )
                     session.merge(tbl_rec)
 

@@ -696,3 +696,41 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+# ── Citations (evidence grounding) ─────────────────────────────────────────────
+
+class Citation(Base):
+    """
+    Evidence-grounding record for a Finding or ProposedRedline.
+
+    Written exclusively by ``app.agents.citation_agent`` via deterministic
+    string-match verification against the anchored ``ClauseRecord`` — never
+    by an LLM. ``verified`` mirrors (and is the audit trail for) the
+    ``grounding_verified`` boolean on the parent Finding/ProposedRedline row.
+    """
+    __tablename__ = "citations"
+    __table_args__ = (
+        CheckConstraint(
+            "finding_id IS NOT NULL OR redline_id IS NOT NULL",
+            name="ck_citations_anchor_present",
+        ),
+        Index("ix_citations_finding_id", "finding_id"),
+        Index("ix_citations_redline_id", "redline_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    finding_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("findings.id", ondelete="CASCADE"), nullable=True
+    )
+    redline_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("proposed_redlines.redline_id", ondelete="CASCADE"), nullable=True
+    )
+    clause_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("clauses.id", ondelete="CASCADE"), nullable=False
+    )
+    verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mismatch_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    verified_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

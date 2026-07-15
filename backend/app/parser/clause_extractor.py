@@ -84,31 +84,34 @@ def extract_clauses(
     """
     text = buffer.text
     spans: List[ClauseSpan] = []
-    global_ordinal = 0
+    table_ranges: list[tuple[int, int]] = []
 
     # Emit table spans first so they are linked back to sections
     if tables:
         for tbl in tables:
-            table_text = _table_to_text(tbl)
+            table_text = tbl.text or _table_to_text(tbl)
             if len(table_text.strip()) < _MIN_CLAUSE_LEN:
                 continue
             # Locate table text in buffer (best-effort; may not always match)
-            tbl_start = text.find(table_text[:40]) if len(table_text) >= 40 else -1
+            tbl_start = tbl.char_start if tbl.char_start is not None else -1
             if tbl_start == -1:
                 # Can't anchor — skip (no hallucination)
                 continue
-            tbl_end = tbl_start + len(table_text)
+            tbl_end = tbl.char_end if tbl.char_end is not None else tbl_start + len(table_text)
             if tbl_end > len(text):
                 tbl_end = len(text)
-            global_ordinal += 1
+            if tbl_end > len(text) or text[tbl_start:tbl_end] != table_text:
+                continue
+            table_ranges.append((tbl_start, tbl_end))
             spans.append(
                 ClauseSpan(
                     page=tbl.page,
                     char_start=tbl_start,
                     char_end=tbl_end,
                     text=table_text,
-                    section_id=tbl.section_id,
+                    section_id=tbl.section_id or _section_for_offset(sections, tbl_start),
                     is_table=True,
+                    table_id=tbl.id,
                 )
             )
 
@@ -132,7 +135,10 @@ def extract_clauses(
             section_id=section.id,
         )
 
-        spans.extend(raw_spans)
+        spans.extend(
+            span for span in raw_spans
+            if not _overlaps_any(span.char_start, span.char_end, table_ranges)
+        )
 
     # Deduplicate and sort by char_start
     spans = _deduplicate(spans)
@@ -246,6 +252,22 @@ def _deduplicate(spans: List[ClauseSpan]) -> List[ClauseSpan]:
         ):
             by_start[key] = span
     return list(by_start.values())
+
+
+def _overlaps_any(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
+    """Return True when [start, end) overlaps a preserved table span."""
+    return any(start < range_end and end > range_start for range_start, range_end in ranges)
+
+
+def _section_for_offset(sections: List[SectionNode], offset: int) -> str | None:
+    """Return the deepest section containing a character offset."""
+    containing = [
+        section for section in sections
+        if section.char_start <= offset < section.char_end
+    ]
+    if not containing:
+        return None
+    return max(containing, key=lambda section: section.level).id
 
 
 def _assert_invariants(spans: List[ClauseSpan], buffer: CanonicalBuffer) -> None:

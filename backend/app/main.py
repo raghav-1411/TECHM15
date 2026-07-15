@@ -127,6 +127,7 @@ def create_app() -> FastAPI:
     from app.api.families import router as families_router
     from app.api.compliance import router as compliance_router
     from app.api.redlines import router as redlines_router
+    from app.api.citations import router as citations_router
 
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(documents_router, prefix="/api/v1")
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
     app.include_router(families_router, prefix="/api/v1")
     app.include_router(compliance_router, prefix="/api/v1")
     app.include_router(redlines_router, prefix="/api/v1")
+    app.include_router(citations_router, prefix="/api/v1")
 
     return app
 

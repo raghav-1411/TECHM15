@@ -95,6 +95,7 @@ class ClauseSpan:
     text: str
     section_id: Optional[str] = None
     is_table: bool = False
+    table_id: Optional[str] = None
 
     def __post_init__(self) -> None:
         if self.char_end <= self.char_start:
@@ -120,4 +121,8 @@ class TableArtifact:
     data: List[List[Any]]          # raw cell values (str | None)
     section_id: Optional[str] = None
     clause_id: Optional[str] = None  # set after clause extraction if table → clause
+    char_start: Optional[int] = None
+    char_end: Optional[int] = None
+    text: Optional[str] = None
+    kind: str = "general"
     bbox: Optional[Dict[str, float]] = None  # pdfplumber bbox for debug

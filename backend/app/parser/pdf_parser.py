@@ -24,6 +24,7 @@ from typing import List, Tuple
 
 from app.constants import SourceType
 from app.parser.models import CanonicalBuffer, CharProvenance, TableArtifact
+from app.parser.table_extractor import build_table_artifact, serialize_table
 
 logger = logging.getLogger(__name__)
 
@@ -198,31 +199,48 @@ def _pdf_via_pdfplumber(
         page_count = len(pdf.pages)
 
         for page_num, page in enumerate(pdf.pages, start=1):
-            # Capture tables before text so we can note their offsets
+            # Capture tables before text so we can preserve row/column structure
+            # as first-class canonical spans on the same page.
             page_tables = page.extract_tables() or []
+            page_table_artifacts: list[TableArtifact] = []
             for tbl in page_tables:
                 if not tbl:
                     continue
-                rows = len(tbl)
-                cols = max(len(r) for r in tbl) if rows else 0
                 table_ordinal += 1
-                tables.append(
-                    TableArtifact(
-                        id=f"{document_id}:t{table_ordinal}",
-                        page=page_num,
-                        rows=rows,
-                        cols=cols,
-                        data=tbl,
-                    )
+                artifact = build_table_artifact(
+                    table_id=f"{document_id}:t{table_ordinal}",
+                    page=page_num,
+                    raw_rows=tbl,
                 )
+                if artifact is not None:
+                    page_table_artifacts.append(artifact)
 
             page_text: str = page.extract_text(x_tolerance=3, y_tolerance=3) or ""
 
             # Add page text + page-break sentinel
-            page_offset_base = len("".join(text_parts))
             for i, ch in enumerate(page_text):
                 provenance.append(CharProvenance(page=page_num, original_offset=i))
             text_parts.append(page_text)
+
+            for artifact in page_table_artifacts:
+                table_text = serialize_table(artifact)
+                prefix = "\n\n"
+                start = sum(len(part) for part in text_parts) + len(prefix)
+                artifact.char_start = start
+                artifact.char_end = start + len(table_text)
+                artifact.text = table_text
+
+                text_parts.append(prefix)
+                provenance.extend(
+                    CharProvenance(page=page_num, original_offset=len(page_text))
+                    for _ in prefix
+                )
+                text_parts.append(table_text)
+                provenance.extend(
+                    CharProvenance(page=page_num, original_offset=len(page_text))
+                    for _ in table_text
+                )
+                tables.append(artifact)
 
             if page_num < page_count:
                 provenance.append(CharProvenance(page=page_num, original_offset=len(page_text)))

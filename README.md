@@ -930,11 +930,14 @@ cd backend && uvicorn app.main:app --reload --port 8000
 
 **Terminal 2 — Workers:**
 
+
 ```bash
 cd backend && celery -A app.workers worker --loglevel=info
+
 ```
 
 **Terminal 3 — Frontend:**
+
 
 ```bash
 cd frontend && pnpm dev
