@@ -1,0 +1,1 @@
+"""LexGuard AI — FastAPI backend."""
