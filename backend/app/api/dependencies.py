@@ -203,7 +203,7 @@ def trigger_dependency_detection(
         # Validate per-run nli_backend override
         settings = get_settings()
         nli_backend = body.nli_backend or settings.NLI_BACKEND
-        if nli_backend == "claude" and not settings.ANTHROPIC_API_KEY:
+        if nli_backend == "claude" and not settings.GEMINI_API_KEY:
             raise HTTPException(
                 status_code=503,
                 detail={
@@ -212,7 +212,7 @@ def trigger_dependency_detection(
                         "type": "service_unavailable",
                         "message": (
                             "nli_backend='claude' requested but "
-                            "ANTHROPIC_API_KEY is not configured."
+                            "GEMINI_API_KEY is not configured."
                         ),
                     }
                 },

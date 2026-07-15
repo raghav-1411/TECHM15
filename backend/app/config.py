@@ -43,9 +43,9 @@ class Settings(BaseSettings):
     NLI_BACKEND: str = "local"  # "local" | "claude"
     NLI_MODEL: str = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
 
-    # ── Anthropic (only when NLI_BACKEND="claude") ────────────────────────────
-    ANTHROPIC_API_KEY: str = ""
-    ANTHROPIC_MODEL: str = "claude-opus-4-5"
+    # ── Gemini (only when NLI_BACKEND="claude") ─────────────────────────────
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-pro"
 
     # ── Storage ───────────────────────────────────────────────────────────────
     DATA_DIR: str = "./data"

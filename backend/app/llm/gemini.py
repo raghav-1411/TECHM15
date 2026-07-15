@@ -7,9 +7,10 @@ Anthropic API.  All other modules that need LLM output must call
 elsewhere.
 
 The module is named ``gemini.py`` for historical reasons (the original spec
-named it that); the actual backend is Anthropic Claude.
+named it that); the actual backend is currently configured via Gemini-style
+environment variables.
 
-Secrets: ``ANTHROPIC_API_KEY`` is read exclusively via ``get_settings()``.
+Secrets: ``GEMINI_API_KEY`` is read exclusively via ``get_settings()``.
 It is NEVER logged.
 """
 from __future__ import annotations
@@ -35,7 +36,7 @@ def generate_structured(
     max_tokens: int = 1024,
 ) -> Dict[str, Any]:
     """
-    Call the Anthropic Claude API and return a JSON-parsed response that
+    Call the external Claude/Gemini API and return a JSON-parsed response that
     conforms to ``schema``.
 
     Parameters
@@ -58,15 +59,15 @@ def generate_structured(
     Raises
     ------
     RuntimeError
-        If ``ANTHROPIC_API_KEY`` is not configured.
+        If ``GEMINI_API_KEY`` is not configured.
     ValueError
         If the model response cannot be parsed as valid JSON matching the schema.
     """
     settings = get_settings()
 
-    if not settings.ANTHROPIC_API_KEY:
+    if not settings.GEMINI_API_KEY:
         raise RuntimeError(
-            "ANTHROPIC_API_KEY is not set.  "
+            "GEMINI_API_KEY is not set.  "
             "Set it in .env or environment before calling generate_structured()."
         )
 
@@ -78,7 +79,7 @@ def generate_structured(
             "Run: uv pip install anthropic"
         ) from exc
 
-    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+    client = anthropic.Anthropic(api_key=settings.GEMINI_API_KEY)
 
     schema_instruction = (
         "\n\nRespond with ONLY a valid JSON object that conforms to the following "
@@ -87,7 +88,7 @@ def generate_structured(
     )
 
     message = client.messages.create(
-        model=settings.ANTHROPIC_MODEL,
+        model=settings.GEMINI_MODEL,
         max_tokens=max_tokens,
         system=system,
         messages=[

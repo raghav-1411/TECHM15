@@ -10,8 +10,8 @@ from app.llm.gemini import LLMRefusal, generate_structured
 
 def _settings_stub():
     settings = MagicMock()
-    settings.ANTHROPIC_API_KEY = "test-key"
-    settings.ANTHROPIC_MODEL = "claude-opus-4-5"
+    settings.GEMINI_API_KEY = "test-key"
+    settings.GEMINI_MODEL = "gemini-2.5-pro"
     return settings
 
 
