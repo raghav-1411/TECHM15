@@ -1,18 +1,37 @@
-"""Small, dependency-free helpers shared across modules."""
+"""
+Utility helpers for LexGuard AI.
+
+``chain_hash`` — SHA-256 audit ledger link.  Each audit event's hash is
+derived from the previous row's hash concatenated with the current row's
+payload JSON, forming a tamper-evident append-only chain.
+"""
+from __future__ import annotations
 
 import hashlib
-import uuid
+import json
+from typing import Any, Dict, Optional
 
 
-def new_id() -> str:
-    return str(uuid.uuid4())
+GENESIS_HASH = "0" * 64  # sentinel for the first event in the chain
 
 
-def sha256_hex(payload: bytes | str) -> str:
-    data = payload.encode("utf-8") if isinstance(payload, str) else payload
-    return hashlib.sha256(data).hexdigest()
+def chain_hash(previous_hash: str, payload: Optional[Dict[str, Any]]) -> str:
+    """
+    Compute the SHA-256 chain hash for an audit event.
 
+    Parameters
+    ----------
+    previous_hash:
+        The ``chain_hash`` of the immediately preceding audit event, or
+        ``GENESIS_HASH`` for the very first event.
+    payload:
+        The JSON-serialisable payload of the current event.  ``None`` is
+        treated as an empty dict.
 
-def chain_hash(prev_hash: str, payload: str) -> str:
-    """Hash-chained audit ledger link: H(prev || payload)."""
-    return sha256_hex(prev_hash + payload)
+    Returns
+    -------
+    str
+        64-character lower-hex SHA-256 digest.
+    """
+    raw = previous_hash + json.dumps(payload or {}, sort_keys=True, ensure_ascii=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()

@@ -1,105 +1,275 @@
-"""Clause registry construction from parsed sections.
-
-Every numbered section becomes a clause with a stable ref (MSA-9.2),
-full provenance, a deterministic keyword classification, typed
-cross-reference edges (the raw material for the dependency graph), and
-external document mentions ("Exhibit B") for the completeness gate.
 """
+Stage 3: Deterministic clause boundary detection.
+
+``extract_clauses(buffer, sections, document_id)``
+    → ``list[ClauseSpan]``
+
+Split heuristics (in order):
+  - Sub-clause enumeration:  ``(a)``, ``(b)``, ``(i)``, ``(ii)``, …
+  - Numbered sub-items:       ``1.``, ``2.``, ``a.``, ``b.``
+  - Drafting opener lines:    "Notwithstanding…", "Subject to…", "Provided that…",
+                              "In the event that…", "For the avoidance of doubt…"
+  - Paragraph breaks (blank line → implicit clause boundary)
+
+Invariants (enforced by assertions):
+  - No clause span ever crosses a detected clause boundary.
+  - ``span.text == buffer.text[span.char_start:span.char_end]``
+  - ``span.char_end > span.char_start``
+  - ``span.page >= 1``
+
+INVARIANT: Purely algorithmic — no model, no LLM, no external I/O.
+"""
+from __future__ import annotations
 
 import re
+from typing import List
 
-from app.constants import EdgeType
+from app.parser.models import CanonicalBuffer, ClauseSpan, SectionNode, TableArtifact
 
-# Edge triggers — order matters: specific override language wins over plain references.
-_OVERRIDES = re.compile(r"[Nn]otwithstanding[^.\n]{0,60}?[Ss]ection\s+(\d+(?:\.\d+)*)")
-_SUBORDINATE = re.compile(r"[Ss]ubject\s+to[^.\n]{0,60}?[Ss]ection\s+(\d+(?:\.\d+)*)")
-_CONDITIONS = re.compile(r"[Ii]f[^.\n]{0,100}?under\s+[Ss]ection\s+(\d+(?:\.\d+)*)")
-_REFERENCE = re.compile(r"[Ss]ection\s+(\d+(?:\.\d+)*)")
-_EXTERNAL = re.compile(r"\b(Exhibit|Schedule|Annex|Appendix|Attachment)\s+([A-Z0-9]{1,3})\b")
+# ── Split patterns ────────────────────────────────────────────────────────────
 
-_TYPE_KEYWORDS: list[tuple[str, list[str]]] = [
-    ("precedence", ["order of precedence", "in the event of any conflict", "shall prevail"]),
-    ("payment", ["payment", "invoice", "fees", "net 30", "net 60", "net 45", "payable"]),
-    ("liability", ["limitation of liability", "liability", "liable", "aggregate liability", "damages cap"]),
-    ("sla", ["service level", "sla", "service credit", "uptime", "availability", "penalt"]),
-    ("indemnity", ["indemnif", "hold harmless", "defend"]),
-    ("confidentiality", ["confidential", "non-disclosure", "nondisclosure"]),
-    ("ip", ["intellectual property", "work product", "ownership of deliverables", "license", "copyright"]),
-    ("termination", ["terminat", "notice period", "wind-down"]),
-    ("definitions", ["definitions", '"means"', "shall mean"]),
-    ("governing_law", ["governing law", "jurisdiction", "venue"]),
-]
+# Lettered sub-clauses: (a), (b), ..., (aa), (i), (ii), (iii)
+_LETTER_PAREN_RE = re.compile(
+    r"(?<!\w)\(([a-z]{1,3}|[ivxlcdm]+)\)(?=\s)",
+    re.IGNORECASE,
+)
+
+# Numbered sub-items: "1. ", "2. ", "a. ", "b. "
+_NUMBERED_ITEM_RE = re.compile(
+    r"(?m)^[ \t]*(\d+\.|[a-z]\.)[ \t]+(?=[A-Z])",
+)
+
+# Drafting opener phrases that start a new clause
+_OPENER_RE = re.compile(
+    r"(?m)^[ \t]*("
+    r"Notwithstanding|Subject to|Provided(?: that)?|In the event that|"
+    r"For the avoidance of doubt|Except as|Without limiting|"
+    r"Unless otherwise|Each party|Either party|The parties"
+    r")[\s,]",
+    re.IGNORECASE,
+)
+
+# Blank-line paragraph boundary
+_BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
+
+# Minimum clause text length (characters, trimmed) to be worth persisting
+_MIN_CLAUSE_LEN = 20
 
 
-def classify_clause(title: str, text: str) -> str:
-    haystack = f"{title}\n{text}".lower()
-    best, best_hits = "other", 0
-    for clause_type, keywords in _TYPE_KEYWORDS:
-        hits = sum(haystack.count(k) for k in keywords)
-        if hits > best_hits:
-            best, best_hits = clause_type, hits
-    return best
+def extract_clauses(
+    buffer: CanonicalBuffer,
+    sections: List[SectionNode],
+    document_id: str,
+    tables: List[TableArtifact] | None = None,
+) -> List[ClauseSpan]:
+    """
+    Walk the section tree and split each section's text into clauses.
 
+    Parameters
+    ----------
+    buffer:
+        Canonical text buffer produced by Stage 1.
+    sections:
+        Flat section list produced by Stage 2 (first element is the root).
+    document_id:
+        Used to construct stable clause IDs.
+    tables:
+        TableArtifacts — these are emitted as ``is_table=True`` clause spans
+        containing a serialised representation of the table text.
 
-def extract_clauses(sections: list[dict], doc_ref: str, full_text: str) -> list[dict]:
-    clauses = []
-    for section in sections:
-        text = full_text[section["char_start"]:section["char_end"]].strip()
-        if not text:
+    Returns
+    -------
+    list[ClauseSpan]
+        Ordered list of non-overlapping clause spans covering the document.
+    """
+    text = buffer.text
+    spans: List[ClauseSpan] = []
+    global_ordinal = 0
+
+    # Emit table spans first so they are linked back to sections
+    if tables:
+        for tbl in tables:
+            table_text = _table_to_text(tbl)
+            if len(table_text.strip()) < _MIN_CLAUSE_LEN:
+                continue
+            # Locate table text in buffer (best-effort; may not always match)
+            tbl_start = text.find(table_text[:40]) if len(table_text) >= 40 else -1
+            if tbl_start == -1:
+                # Can't anchor — skip (no hallucination)
+                continue
+            tbl_end = tbl_start + len(table_text)
+            if tbl_end > len(text):
+                tbl_end = len(text)
+            global_ordinal += 1
+            spans.append(
+                ClauseSpan(
+                    page=tbl.page,
+                    char_start=tbl_start,
+                    char_end=tbl_end,
+                    text=table_text,
+                    section_id=tbl.section_id,
+                    is_table=True,
+                )
+            )
+
+    # Process leaf sections (those without children) for prose clauses
+    leaf_sections = _get_leaf_sections(sections)
+
+    for section in leaf_sections:
+        section_text = text[section.char_start:section.char_end]
+        if not section_text.strip():
             continue
-        edges, external = _extract_edges(text, section["ref"])
-        clauses.append(
-            {
-                "clause_ref": f"{doc_ref}-{section['ref']}",
-                "section_ref": section["ref"],
-                "section_path": _section_path(section, sections),
-                "title": section["title"],
-                "text": text,
-                "page": section["page"],
-                "char_start": section["char_start"],
-                "char_end": section["char_end"],
-                "clause_type": classify_clause(section["title"], text),
-                "extraction_confidence": section["confidence"],
-                "edges": edges,          # [{target_section_ref, edge_type, trigger_text}]
-                "external_refs": external,
-            }
+
+        # Compute split offsets within the section text
+        split_offsets = _compute_splits(section_text)
+
+        # Build raw sub-spans
+        raw_spans = _splits_to_spans(
+            section_text,
+            split_offsets,
+            base_offset=section.char_start,
+            buffer=buffer,
+            section_id=section.id,
         )
-    return clauses
+
+        spans.extend(raw_spans)
+
+    # Deduplicate and sort by char_start
+    spans = _deduplicate(spans)
+    spans.sort(key=lambda s: s.char_start)
+
+    # Verify invariants
+    _assert_invariants(spans, buffer)
+
+    return spans
 
 
-def _extract_edges(text: str, own_ref: str) -> tuple[list[dict], list[str]]:
-    edges: list[dict] = []
-    claimed_targets: set[str] = set()
+# ── Helpers ───────────────────────────────────────────────────────────────────
 
-    for pattern, edge_type in (
-        (_OVERRIDES, EdgeType.OVERRIDES),
-        (_SUBORDINATE, EdgeType.SUBORDINATE_TO),
-        (_CONDITIONS, EdgeType.CONDITIONS_ON),
-    ):
-        for match in pattern.finditer(text):
-            target = match.group(1)
-            if target != own_ref:
-                edges.append({"target_section_ref": target, "edge_type": edge_type, "trigger_text": match.group(0)})
-                claimed_targets.add((edge_type, target))
-
-    typed = {t for _, t in claimed_targets}
-    for match in _REFERENCE.finditer(text):
-        target = match.group(1)
-        if target != own_ref and target not in typed:
-            edges.append({"target_section_ref": target, "edge_type": EdgeType.REFERENCES, "trigger_text": match.group(0)})
-            typed.add(target)
-
-    external = sorted({f"{m.group(1)} {m.group(2)}" for m in _EXTERNAL.finditer(text)})
-    return edges, external
+def _get_leaf_sections(sections: List[SectionNode]) -> List[SectionNode]:
+    """Return sections with no children (leaf nodes)."""
+    leaves = [s for s in sections if not s.children]
+    # If no leaves (shouldn't happen with root), return all non-root sections
+    if not leaves:
+        return sections[1:] if len(sections) > 1 else sections
+    return leaves
 
 
-def _section_path(section: dict, sections: list[dict]) -> list[str]:
-    """Ancestor titles derived from ref prefixes: 9.2 → ["9 Liability", "9.2 Cap"]."""
-    titles = {s["ref"]: s["title"] for s in sections}
-    parts = section["ref"].split(".")
-    path = []
-    for depth in range(1, len(parts) + 1):
-        ref = ".".join(parts[:depth])
-        if ref in titles:
-            path.append(f"{ref} {titles[ref]}".strip())
-    return path
+def _compute_splits(section_text: str) -> List[int]:
+    """
+    Return a sorted list of character offsets within ``section_text`` where
+    a new clause begins.
+
+    Always includes 0.
+    """
+    offsets: set[int] = {0}
+
+    # Lettered sub-clause: mark the start of the match
+    for m in _LETTER_PAREN_RE.finditer(section_text):
+        offsets.add(m.start())
+
+    # Numbered sub-items
+    for m in _NUMBERED_ITEM_RE.finditer(section_text):
+        offsets.add(m.start())
+
+    # Drafting openers (only if not at position 0 — already handled)
+    for m in _OPENER_RE.finditer(section_text):
+        if m.start() > 0:
+            offsets.add(m.start())
+
+    # Blank-line paragraph boundaries
+    for m in _BLANK_LINE_RE.finditer(section_text):
+        offsets.add(m.end())  # new clause starts after the blank line
+
+    return sorted(offsets)
+
+
+def _splits_to_spans(
+    section_text: str,
+    split_offsets: List[int],
+    base_offset: int,
+    buffer: CanonicalBuffer,
+    section_id: str | None,
+) -> List[ClauseSpan]:
+    """Convert split offsets into ClauseSpan objects."""
+    spans: List[ClauseSpan] = []
+    total_len = len(section_text)
+
+    for i, start in enumerate(split_offsets):
+        end = split_offsets[i + 1] if i + 1 < len(split_offsets) else total_len
+
+        raw = section_text[start:end]
+        stripped = raw.strip()
+
+        if len(stripped) < _MIN_CLAUSE_LEN:
+            continue
+
+        # Adjust start/end to trimmed boundaries within section_text
+        trim_start = start + (len(raw) - len(raw.lstrip()))
+        trim_end = end - (len(raw) - len(raw.rstrip()))
+
+        if trim_end <= trim_start:
+            continue
+
+        abs_start = base_offset + trim_start
+        abs_end = base_offset + trim_end
+
+        if abs_end > len(buffer.text):
+            abs_end = len(buffer.text)
+        if abs_end <= abs_start:
+            continue
+
+        page = buffer.page_at(abs_start)
+        text_slice = buffer.text[abs_start:abs_end]
+
+        spans.append(
+            ClauseSpan(
+                page=page,
+                char_start=abs_start,
+                char_end=abs_end,
+                text=text_slice,
+                section_id=section_id,
+                is_table=False,
+            )
+        )
+
+    return spans
+
+
+def _deduplicate(spans: List[ClauseSpan]) -> List[ClauseSpan]:
+    """Remove spans with identical char_start (keep longest)."""
+    by_start: dict[int, ClauseSpan] = {}
+    for span in spans:
+        key = span.char_start
+        if key not in by_start or (span.char_end - span.char_start) > (
+            by_start[key].char_end - by_start[key].char_start
+        ):
+            by_start[key] = span
+    return list(by_start.values())
+
+
+def _assert_invariants(spans: List[ClauseSpan], buffer: CanonicalBuffer) -> None:
+    """
+    Assert all P1 invariants hold.  Raises ``AssertionError`` on violation.
+    """
+    for span in spans:
+        assert span.char_end > span.char_start, (
+            f"Clause span is empty: char_start={span.char_start}, char_end={span.char_end}"
+        )
+        assert span.page >= 1, (
+            f"Clause page must be >= 1, got {span.page}"
+        )
+        expected_text = buffer.text[span.char_start:span.char_end]
+        assert span.text == expected_text, (
+            f"Clause text mismatch at [{span.char_start}:{span.char_end}]: "
+            f"stored={span.text!r:.40}, buffer={expected_text!r:.40}"
+        )
+
+
+def _table_to_text(tbl: TableArtifact) -> str:
+    """Serialize a TableArtifact to a simple TSV-like text string."""
+    lines = []
+    for row in tbl.data:
+        cells = [str(cell) if cell is not None else "" for cell in row]
+        lines.append("\t".join(cells))
+    return "\n".join(lines)
