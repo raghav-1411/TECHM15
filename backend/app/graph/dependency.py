@@ -164,8 +164,12 @@ class DependencyResolver:
             result.stage_counts["nli_edges"] = 0
 
         # ── Stage 5: Cycle detection + DAG assembly ───────────────────────────
+        section_to_clauses: Dict[str, List[str]] = {}
+        for c in clauses:
+            section_to_clauses.setdefault(c["section_id"], []).append(c["id"])
+
         cycle_edges, cycle_conflicts, is_dag = self._stage_cycle_detection(
-            document_id, all_edges
+            document_id, all_edges, section_to_clauses
         )
         # Replace dep edges that are in cycles with CONFLICTS_WITH variants
         _ids_to_remove = {e["edge_id"] for e in cycle_edges}
@@ -446,10 +450,28 @@ class DependencyResolver:
         self,
         document_id: str,
         all_edges: List[dict],
+        section_to_clauses: Dict[str, List[str]],
     ) -> Tuple[List[dict], List[dict], bool]:
-        """Stage 5: Tarjan SCC → flag circular edges as CONFLICTS_WITH."""
+        """Stage 5: Tarjan SCC → flag circular edges as CONFLICTS_WITH.
+
+        EXPLICITLY_REFERENCES edges point at a *section* id (the reference
+        resolver only ever resolves to sections), but a cycle is a clause-level
+        obligation loop. Expand each section target to the clause(s) it
+        contains before building the cycle graph, so a chain like
+        c4 -> s9 -> c9 -> s12 -> c12 -> s4 -> c4 is actually walkable. The
+        edge_id is preserved on each expanded copy so the SCC's edge_ids still
+        map back to the real, stored edges.
+        """
+        cycle_graph_edges: List[dict] = []
+        for e in all_edges:
+            if e.get("target_kind") == TargetKind.SECTION.value:
+                for clause_id in section_to_clauses.get(e["target_id"], []):
+                    cycle_graph_edges.append({**e, "target_id": clause_id})
+            else:
+                cycle_graph_edges.append(e)
+
         try:
-            sccs = detect_cycles(all_edges)
+            sccs = detect_cycles(cycle_graph_edges)
         except ImportError as exc:
             logger.error("networkx not available for cycle detection: %s", exc)
             return [], [], True  # assume DAG if we can't check

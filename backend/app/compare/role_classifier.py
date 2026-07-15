@@ -28,6 +28,11 @@ from app.config import get_settings
 from app.constants import DocumentRole
 from app.schemas.family import RoleLabel
 
+try:
+    from app.services.nli import get_nli_service
+except ImportError:  # pragma: no cover — NLI backend deps not installed
+    get_nli_service = None  # type: ignore[assignment]
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,6 +56,9 @@ def _filename_cue(filename: str) -> tuple[Optional[DocumentRole], float]:
     """Return (role, confidence) from filename patterns, or (None, 0.0)."""
     # Strip extension for cleaner matching
     stem = re.sub(r"\.[a-z]{2,5}$", "", filename, flags=re.IGNORECASE)
+    # Normalize separators to spaces so \b boundaries work (underscore is a
+    # word character, so "agreement_v2" would otherwise never hit a \b).
+    stem = re.sub(r"[_\-]+", " ", stem)
     matches: list[DocumentRole] = []
     for pattern, role in _FILENAME_PATTERNS:
         if pattern.search(stem):
@@ -82,20 +90,34 @@ _HEADER_PATTERNS: list[tuple[re.Pattern[str], DocumentRole]] = [
 ]
 
 
+#: When more than one role's patterns match a header, narrower/structural
+#: roles win over MSA — subordinate documents (SOW, amendments, exhibits)
+#: routinely reference "the Master Service Agreement" in their own header
+#: as boilerplate, which must not drown out their own, more specific cue.
+_HEADER_CONFLICT_PRIORITY: list[DocumentRole] = [
+    DocumentRole.EXHIBIT,
+    DocumentRole.AMENDMENT,
+    DocumentRole.SOW,
+    DocumentRole.MSA,
+]
+
+
 def _header_cue(first_page_text: str) -> tuple[Optional[DocumentRole], float]:
     """Return (role, confidence) from first-page header patterns, or (None, 0.0)."""
     # Only look at the first ~2000 chars (headers are near the top)
     excerpt = first_page_text[:2000]
-    matches: list[DocumentRole] = []
+    matched_roles: set[DocumentRole] = set()
     for pattern, role in _HEADER_PATTERNS:
         if pattern.search(excerpt):
-            matches.append(role)
+            matched_roles.add(role)
 
-    if not matches:
+    if not matched_roles:
         return None, 0.0
-    unique = set(matches)
-    if len(unique) == 1:
-        return unique.pop(), 0.90  # headers are more reliable than filenames
+    if len(matched_roles) == 1:
+        return matched_roles.pop(), 0.90  # headers are more reliable than filenames
+    for role in _HEADER_CONFLICT_PRIORITY:
+        if role in matched_roles:
+            return role, 0.75
     return None, 0.3
 
 
@@ -109,16 +131,21 @@ _ZEROSHOT_HYPOTHESES: dict[DocumentRole, str] = {
 }
 
 
-def _zeroshot_role(first_page_text: str) -> tuple[Optional[DocumentRole], float, str, float]:
+def _zeroshot_role(
+    first_page_text: str,
+    hint_role: Optional[DocumentRole] = None,
+) -> tuple[Optional[DocumentRole], float, str, float]:
     """
     Run zero-shot classification via the shared NLI service.
+
+    ``hint_role`` (typically the header-cue or filename-cue role, when one
+    fired) breaks ties among equally-scored entailments in its favor —
+    otherwise dict iteration order would arbitrarily pick a winner.
 
     Returns (role, confidence, raw_label, raw_score).
     Routes through NLIService — never imports transformers/anthropic directly.
     """
-    try:
-        from app.services.nli import get_nli_service
-    except ImportError:
+    if get_nli_service is None:
         return None, 0.0, "", 0.0
 
     nli_svc = get_nli_service()
@@ -134,8 +161,10 @@ def _zeroshot_role(first_page_text: str) -> tuple[Optional[DocumentRole], float,
             result = nli_svc.nli(premise=premise, hypothesis=hypothesis)
             label = result["label"]
             score = result["score"]
-            # We're looking for the highest "entail" score across roles
-            if label == "entail" and score > best_score:
+            if label != "entail":
+                continue
+            is_tiebreak_win = score == best_score and role == hint_role and best_role != hint_role
+            if score > best_score or is_tiebreak_win:
                 best_score = score
                 best_role = role
                 best_label = label
@@ -204,7 +233,8 @@ def classify_role(
     zs_score: float = 0.0
     zs_label: str = ""
     if settings.P3_ZEROSHOT_ROLE_CLASSIFIER_ENABLED:
-        zs_role, zs_score, zs_label, _ = _zeroshot_role(first_page_text)
+        hint_role = hdr_role or fn_role
+        zs_role, zs_score, zs_label, _ = _zeroshot_role(first_page_text, hint_role=hint_role)
     else:
         logger.debug(
             "P3_ZEROSHOT_ROLE_CLASSIFIER_ENABLED=false; skipping zero-shot for %s",

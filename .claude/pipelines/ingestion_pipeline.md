@@ -37,6 +37,7 @@ dependency reasoning, cross-document alignment, playbook compliance, and automat
                                     │ P5 · Redline Suggestions          │
                                     │ (word-level insert/delete/replace)│
                                     └───────────────────────────────────┘
+                                    
 ```
 
 **Logical execution order:** `P1 → {P2, P3, P4} → P5`.

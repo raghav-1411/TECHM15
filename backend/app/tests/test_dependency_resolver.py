@@ -99,7 +99,7 @@ def db():
             id=f"{DOC_ID}:c7",
             document_id=DOC_ID,
             section_id=f"{DOC_ID}:s7",
-            text="Vendor shall invoice Client within thirty days of acceptance per Section 5.4. Sensitive Data must be redacted.",
+            text="Vendor shall invoice Client within thirty days of acceptance per Section 5.4. Confidential Information disclosed during invoicing and any Sensitive Data must be redacted.",
             page=3, char_start=1510, char_end=1800,
             extraction_confidence=1.0, is_table=False,
         ),

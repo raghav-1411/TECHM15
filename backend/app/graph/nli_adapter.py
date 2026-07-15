@@ -30,6 +30,11 @@ from typing import List, Optional
 from app.config import get_settings
 from app.constants import NLILabel, P2EdgeType, Resolution
 
+try:
+    from app.services.nli import get_nli_service
+except ImportError:  # pragma: no cover — NLI backend deps not installed
+    get_nli_service = None  # type: ignore[assignment]
+
 logger = logging.getLogger(__name__)
 
 
@@ -155,8 +160,8 @@ class NLIAdapter:
             return []
 
         # Step 3: Batch NLI inference
-        from app.services.nli import get_nli_service  # late import — no circular dep
-
+        if get_nli_service is None:
+            return []
         nli_svc = get_nli_service()
         results: List[EdgeCandidate] = []
 

@@ -71,6 +71,9 @@ class P3EdgeType(str, Enum):
     OVERRIDES = "OVERRIDES"
     AMENDS = "AMENDS"
     CONTAINS_EXHIBIT = "CONTAINS_EXHIBIT"
+    # Cross-document contradiction between clauses in different family
+    # members (distinct from P2's within-document CONFLICTS_WITH).
+    CONTRADICTS = "CONTRADICTS"
 
 
 # ── P3: Cross-Document Alignment ──────────────────────────────────────────────

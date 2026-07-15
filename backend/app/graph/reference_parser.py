@@ -83,9 +83,10 @@ _RE_ARTICLE = re.compile(
     re.IGNORECASE,
 )
 
-# Match "Exhibit B", "Exhibit A-1", "exhibit c"
+# Match "Exhibit B", "Exhibit A-1", "exhibit c" — identifier is just the
+# letter/number; a trailing "-N" sub-index is consumed but not captured.
 _RE_EXHIBIT = re.compile(
-    r"\b[Ee]xhibit\s+([A-Z0-9](?:-\d+)?)",
+    r"\b[Ee]xhibit\s+([A-Z0-9])(?:-\d+)?",
     re.IGNORECASE,
 )
 

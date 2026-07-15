@@ -46,10 +46,10 @@ class TestP2FlagOff:
 
     @pytest.fixture()
     def client(self):
-        with patch("app.config.get_settings", return_value=_make_settings(p2_on=False)):
+        with patch("app.api.dependencies.get_settings", return_value=_make_settings(p2_on=False)):
             from app.main import create_app
             app = create_app()
-            return TestClient(app, raise_server_exceptions=False)
+            yield TestClient(app, raise_server_exceptions=False)
 
     def test_post_returns_501(self, client):
         resp = client.post("/api/v1/documents/some-doc/dependencies")
@@ -73,7 +73,7 @@ class TestP2FlagOff:
 class TestDocumentNotFound:
     @pytest.fixture()
     def client(self):
-        with patch("app.config.get_settings", return_value=_make_settings(p2_on=True)):
+        with patch("app.api.dependencies.get_settings", return_value=_make_settings(p2_on=True)):
             # Patch the db session to return None for any document lookup
             with patch(
                 "app.api.dependencies._get_db_session",
@@ -81,7 +81,7 @@ class TestDocumentNotFound:
             ):
                 from app.main import create_app
                 app = create_app()
-                return TestClient(app, raise_server_exceptions=False)
+                yield TestClient(app, raise_server_exceptions=False)
 
     def test_post_missing_doc_returns_404(self, client):
         resp = client.post("/api/v1/documents/nonexistent/dependencies", json={})

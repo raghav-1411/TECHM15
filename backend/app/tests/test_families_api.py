@@ -21,46 +21,42 @@ from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def app_p3_disabled():
+def app_p3_disabled(monkeypatch):
     """FastAPI test client with P3 disabled (default)."""
-    from app.config import get_settings, Settings
+    from app.config import get_settings
     from app.main import create_app
 
-    # Override settings to ensure P3 is off
-    with patch.object(Settings, "P3_CROSS_DOCUMENT_ALIGNMENT_ENABLED", False):
-        with patch("app.config.get_settings") as mock_settings:
-            s = Settings(P3_CROSS_DOCUMENT_ALIGNMENT_ENABLED=False)
-            mock_settings.return_value = s
-            app = create_app()
-            yield TestClient(app)
+    get_settings.cache_clear()
+    monkeypatch.setenv("P3_CROSS_DOCUMENT_ALIGNMENT_ENABLED", "false")
+    app = create_app()
+    yield TestClient(app)
+    get_settings.cache_clear()
 
 
 @pytest.fixture
-def app_p3_enabled(tmp_path):
+def app_p3_enabled(tmp_path, monkeypatch):
     """FastAPI test client with P3 enabled and SQLite in tmp."""
-    from app.config import Settings
+    from app.config import get_settings
     from app.main import create_app
 
     db_url = f"sqlite:///{tmp_path}/test_p3.db"
 
-    with patch("app.config.get_settings") as mock_get:
-        s = Settings(
-            P3_CROSS_DOCUMENT_ALIGNMENT_ENABLED=True,
-            DATABASE_URL=db_url,
-            USE_NEO4J=False,
-            USE_QDRANT=False,
-            CELERY_BROKER_URL="memory://",
-        )
-        mock_get.return_value = s
+    get_settings.cache_clear()
+    monkeypatch.setenv("P3_CROSS_DOCUMENT_ALIGNMENT_ENABLED", "true")
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setenv("USE_NEO4J", "false")
+    monkeypatch.setenv("USE_QDRANT", "false")
+    monkeypatch.setenv("CELERY_BROKER_URL", "memory://")
 
-        # Run migrations to create tables
-        from sqlalchemy import create_engine
-        from app.db.models import Base
-        engine = create_engine(db_url, connect_args={"check_same_thread": False})
-        Base.metadata.create_all(engine)
+    # Run migrations to create tables
+    from sqlalchemy import create_engine
+    from app.db.models import Base
+    engine = create_engine(db_url, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
 
-        app = create_app()
-        yield TestClient(app), engine
+    app = create_app()
+    yield TestClient(app), engine
+    get_settings.cache_clear()
 
 
 class TestFamiliesApiDisabled:

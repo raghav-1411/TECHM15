@@ -34,6 +34,11 @@ from typing import List, Optional
 from app.constants import DocumentRole
 from app.schemas.family import CandidatePair, RelationLabel
 
+try:
+    from app.services.nli import get_nli_service
+except ImportError:  # pragma: no cover — NLI backend deps not installed
+    get_nli_service = None  # type: ignore[assignment]
+
 logger = logging.getLogger(__name__)
 
 
@@ -143,7 +148,8 @@ def classify(
 
     # Run NLI via shared service
     try:
-        from app.services.nli import get_nli_service
+        if get_nli_service is None:
+            raise RuntimeError("NLI service unavailable")
         nli_svc = get_nli_service()
         result = nli_svc.nli(
             premise=pair.source_text,

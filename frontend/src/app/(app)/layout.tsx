@@ -19,12 +19,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (!hydrated || !token) return null;
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="app-canvas flex h-screen overflow-hidden">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <Navbar />
         <main className="flex-1 overflow-y-auto scrollbar-thin">
-          <div className="container py-6">{children}</div>
+          <div className="container py-8 lg:py-10">{children}</div>
         </main>
       </div>
     </div>

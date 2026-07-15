@@ -119,13 +119,18 @@ class TestNLIService:
             svc = NLIService()
         assert isinstance(svc._backend, LocalNLIBackend)
 
-    def test_claude_backend_selected_when_configured(self):
-        with patch("app.config.get_settings") as mock_settings:
-            mock_settings.return_value.NLI_BACKEND = "claude"
-            mock_settings.return_value.NLI_MODEL = "some/model"
-            mock_settings.return_value.GEMINI_API_KEY = "sk-test"
+    def test_claude_backend_selected_when_configured(self, monkeypatch):
+        from app.config import get_settings
+
+        get_settings.cache_clear()
+        monkeypatch.setenv("NLI_BACKEND", "claude")
+        monkeypatch.setenv("NLI_MODEL", "some/model")
+        monkeypatch.setenv("GEMINI_API_KEY", "sk-test")
+        try:
             svc = NLIService()
-        assert isinstance(svc._backend, ClaudeNLIBackend)
+            assert isinstance(svc._backend, ClaudeNLIBackend)
+        finally:
+            get_settings.cache_clear()
 
     def test_result_shape_consistent(self):
         """Both backends must return the same NLIResult shape."""

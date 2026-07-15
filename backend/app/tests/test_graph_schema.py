@@ -63,7 +63,7 @@ class TestEdgeTypeOwnership:
 
     def test_p2_owns_references(self):
         ownership = all_edge_types()
-        assert ownership.get("REFERENCES") == "P2"
+        assert ownership.get("EXPLICITLY_REFERENCES") == "P2"
 
     def test_p3_owns_contradicts(self):
         ownership = all_edge_types()

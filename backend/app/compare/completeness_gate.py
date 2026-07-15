@@ -43,7 +43,7 @@ _EXHIBIT_PATTERNS = [
 # Longer exhibit names like "Exhibit C — Security Requirements"
 _EXHIBIT_FULL_PATTERN = re.compile(
     r"\b(Exhibit|Schedule|Annex|Addendum|Attachment)\s+([A-Z0-9]+)"
-    r"(?:\s*[—\-–]\s*([\w\s]+?))?(?=[,;.\)]|$)",
+    r"(?:\s*[—\-–]\s*([\w\s]+?))?(?=[,;.\)]|\s|$)",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -69,8 +69,15 @@ def _extract_exhibit_refs(text: str) -> List[str]:
 
 
 def _normalize_ref(ref: str) -> str:
-    """Normalize a reference string for matching (lowercase, collapse whitespace)."""
-    return re.sub(r"\s+", " ", ref.strip().lower())
+    """
+    Normalize a reference string for matching (lowercase, collapse separators).
+
+    Filenames use underscores/hyphens where free text uses spaces or em-dashes
+    (e.g. "Exhibit_A_Pricing.pdf" vs. "Exhibit A — Pricing"), so all of
+    ``_``, ``-``, ``–``, ``—`` are folded to a single space before comparing.
+    """
+    normalized = re.sub(r"[_\-–—]+", " ", ref.strip().lower())
+    return re.sub(r"\s+", " ", normalized).strip()
 
 
 def _blast_radius(

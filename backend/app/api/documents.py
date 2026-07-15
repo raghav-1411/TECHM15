@@ -37,6 +37,11 @@ from app.schemas.document import DocumentContext, IngestResponse
 
 logger = logging.getLogger(__name__)
 
+try:
+    from app.workers import ingest_document
+except Exception:  # pragma: no cover — Celery/broker not installed in this env
+    ingest_document = None
+
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
@@ -96,7 +101,8 @@ async def upload_document(
 
     # Enqueue Celery task
     try:
-        from app.workers import ingest_document
+        if ingest_document is None:
+            raise RuntimeError("Celery task module unavailable")
         data_b64 = base64.b64encode(data).decode("ascii")
         ingest_document.delay(
             document_id=document_id,

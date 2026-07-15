@@ -38,10 +38,10 @@ async function preflight(file: File): Promise<{ ok: boolean; note: string }> {
   }
   const body = new TextDecoder("latin1").decode(new Uint8Array(await file.arrayBuffer()));
   if (body.includes("/Encrypt")) {
-    return { ok: false, note: "Password-protected PDF — unlock it before uploading" };
+    return { ok: false, note: "Password-protected PDF - unlock it before uploading" };
   }
   const searchable = body.includes("/Font") || !file.name.toLowerCase().endsWith(".pdf");
-  return { ok: true, note: searchable ? "Text layer found · language: English" : "No text layer — OCR will run" };
+  return { ok: true, note: searchable ? "Text layer found / language: English" : "No text layer - OCR will run" };
 }
 
 export default function UploadPage() {
@@ -54,7 +54,7 @@ export default function UploadPage() {
   const handleFiles = useCallback(
     async (list: FileList | File[]) => {
       for (const file of Array.from(list)) {
-        const entry: FileState = { file, docType, status: "checking", progress: 10, note: "Running pre-flight checks…" };
+        const entry: FileState = { file, docType, status: "checking", progress: 10, note: "Running pre-flight checks..." };
         setFiles((f) => [entry, ...f]);
         const update = (patch: Partial<FileState>) =>
           setFiles((f) => f.map((x) => (x.file === file ? { ...x, ...patch } : x)));
@@ -67,10 +67,10 @@ export default function UploadPage() {
         update({ status: "uploading", progress: 45, note: check.note });
         try {
           await uploadDocument(file, docType);
-          update({ status: "done", progress: 100, note: `${check.note} · accepted for parsing` });
-          notify({ kind: "info", title: "Document accepted", body: `${file.name} queued for parsing → graph → completeness gate.` });
+          update({ status: "done", progress: 100, note: `${check.note} / accepted for parsing` });
+          notify({ kind: "info", title: "Document accepted", body: `${file.name} queued for parsing -> graph -> completeness gate.` });
         } catch {
-          update({ status: "error", progress: 100, note: "Backend unreachable — start the API and retry" });
+          update({ status: "error", progress: 100, note: "Backend unreachable - start the API and retry" });
         }
       }
     },
@@ -82,18 +82,20 @@ export default function UploadPage() {
       <PageHeader
         title="Upload Center"
         description="Add documents to the contract family. Every upload runs pre-flight validation, then parsing, graph building, and the completeness gate."
-        actions={<Button asChild variant="outline"><Link href="/processing">View pipeline →</Link></Button>}
+        actions={<Button asChild variant="outline"><Link href="/processing">View pipeline</Link></Button>}
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">Document type:</span>
+      <div className="mb-5 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2 shadow-subtle">
+        <span className="px-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Document type</span>
         {DOC_TYPES.map((t) => (
           <button
             key={t.value}
             onClick={() => setDocType(t.value)}
             className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              docType === t.value ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
+              "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+              docType === t.value
+                ? "bg-primary text-primary-foreground shadow-subtle"
+                : "text-muted-foreground hover:bg-surface hover:text-foreground",
             )}
           >
             {t.label}
@@ -108,14 +110,16 @@ export default function UploadPage() {
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); void handleFiles(e.dataTransfer.files); }}
         className={cn(
-          "flex w-full flex-col items-center justify-center rounded-lg border-2 border-dashed py-14 transition-colors",
-          dragging ? "border-primary bg-accent" : "border-border hover:border-primary/50 hover:bg-muted/40",
+          "flex w-full flex-col items-center justify-center rounded-lg border-2 border-dashed bg-card px-6 py-16 text-center shadow-subtle transition-all",
+          dragging ? "border-primary bg-primary/5 shadow-elevated" : "border-border-strong hover:border-primary/50 hover:bg-surface",
         )}
       >
-        <CloudUpload className="mb-3 h-9 w-9 text-primary" />
-        <p className="text-sm font-medium">Drop PDF or DOCX here, or click to browse</p>
+        <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <CloudUpload className="h-6 w-6" />
+        </span>
+        <p className="text-sm font-semibold text-foreground-strong">Drop PDF or DOCX here, or click to browse</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Up to 50 MB · pre-flight checks: format, password protection, text layer / OCR need
+          Up to 50 MB / pre-flight checks: format, password protection, text layer / OCR need
         </p>
         <input
           ref={inputRef}
@@ -127,7 +131,7 @@ export default function UploadPage() {
         />
       </button>
 
-      <div className="mt-5 space-y-2.5">
+      <div className="mt-6 space-y-3">
         {files.map((f, i) => (
           <Card key={`${f.file.name}-${i}`}>
             <CardContent className="flex items-center gap-3 p-4">
@@ -138,23 +142,23 @@ export default function UploadPage() {
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-medium">{f.file.name}</p>
+                  <p className="truncate text-sm font-semibold text-foreground-strong">{f.file.name}</p>
                   <Badge variant="secondary" className="uppercase">{f.docType}</Badge>
                   <span className="ml-auto text-xs text-muted-foreground">
                     {(f.file.size / 1024 / 1024).toFixed(1)} MB
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center gap-3">
+                <div className="mt-2 flex items-center gap-3">
                   <Progress value={f.progress} className="h-1.5 flex-1" />
                   {f.status === "checking" || f.status === "uploading" ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                   ) : f.status === "done" ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[hsl(var(--success))]" />
+                    <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                   ) : (
                     <XCircle className="h-3.5 w-3.5 text-destructive" />
                   )}
                 </div>
-                <p className={cn("mt-1 text-xs", f.status === "blocked" || f.status === "error" ? "text-destructive" : "text-muted-foreground")}>
+                <p className={cn("mt-1.5 text-xs", f.status === "blocked" || f.status === "error" ? "text-destructive" : "text-muted-foreground")}>
                   {f.note}
                 </p>
               </div>

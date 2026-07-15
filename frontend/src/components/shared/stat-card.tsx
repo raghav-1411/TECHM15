@@ -15,23 +15,23 @@ export function StatCard({
   tone?: "default" | "danger" | "warning" | "success";
 }) {
   return (
-    <Card>
+    <Card className="group overflow-hidden hover:-translate-y-0.5 hover:border-border-strong hover:shadow-elevated">
       <CardContent className="p-5">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</p>
           {Icon && (
-            <Icon
-              className={cn("h-4 w-4", {
-                "text-muted-foreground": tone === "default",
-                "text-destructive": tone === "danger",
-                "text-[hsl(var(--warning))]": tone === "warning",
-                "text-[hsl(var(--success))]": tone === "success",
-              })}
-            />
+            <span className={cn("flex h-8 w-8 items-center justify-center rounded-lg border", {
+              "border-border bg-surface text-muted-foreground": tone === "default",
+              "border-destructive/20 bg-destructive/10 text-destructive": tone === "danger",
+              "border-warning/20 bg-warning/10 text-warning": tone === "warning",
+              "border-success/20 bg-success/10 text-success": tone === "success",
+            })}>
+              <Icon className="h-4 w-4" />
+            </span>
           )}
         </div>
-        <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
-        {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+        <p className="mt-3 text-3xl font-semibold tabular-nums tracking-tight text-foreground-strong">{value}</p>
+        {hint && <p className="mt-1.5 text-xs leading-5 text-muted-foreground">{hint}</p>}
       </CardContent>
     </Card>
   );

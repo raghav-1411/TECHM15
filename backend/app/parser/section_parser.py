@@ -25,7 +25,7 @@ from app.parser.models import CanonicalBuffer, SectionNode
 # ── Heading patterns (ordered by priority) ───────────────────────────────────
 
 _NUMBERED_RE = re.compile(
-    r"^[ \t]*(\d+(?:\.\d+)*)[ \t]+(.+?)[ \t]*$",
+    r"^[ \t]*(\d+(?:\.\d+)*)\.?[ \t]+(.+?)[ \t]*$",
     re.MULTILINE,
 )
 

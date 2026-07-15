@@ -341,10 +341,11 @@ def get_alignment(
 
     # Determine partial vs blocking
     if gaps and not edges:
-        # Blocking gate failure — no edges at all
-        raise HTTPException(
+        # Blocking gate failure — no edges at all. Returned flat (not nested
+        # under "detail") so callers can read `reason` directly off the body.
+        return JSONResponse(
             status_code=409,
-            detail={
+            content={
                 "reason": "completeness_gate_failed",
                 "evidence_gaps_url": f"/api/v1/families/{family_id}/evidence-gaps",
                 "gap_count": len(gaps),
