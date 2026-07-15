@@ -17,7 +17,9 @@ qdrant-client==1.12.1
 
 # ── Embeddings ────────────────────────────────────────────────────────────────
 sentence-transformers==3.3.1
-torch==2.5.1
+# Use a known-available CPU-only PyTorch wheel to reduce Docker image size and avoid
+# CUDA artifacts. The Dockerfile installs from the PyTorch CPU index.
+torch==2.1.2+cpu
 transformers==4.47.1
 huggingface-hub==0.27.0
 
@@ -31,7 +33,7 @@ requests==2.32.3
 # ── P1: PDF / document parsing ────────────────────────────────────────────────
 pdfplumber==0.11.4
 pymupdf==1.24.14
-python-magic-bin==0.4.14
+python-magic==0.4.27
 
 # ── P1: HTML normalization ────────────────────────────────────────────────────
 beautifulsoup4==4.12.3

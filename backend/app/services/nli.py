@@ -11,7 +11,7 @@ Backends:
 Selected by the ``NLI_BACKEND`` env var.  Default is ``"local"`` so
 confidential clause text never leaves the on-premise environment.
 
-INVARIANT: ``app.llm.gemini`` is the ONLY module that calls the Anthropic API.
+INVARIANT: ``app.llm.gemini`` is the ONLY module that calls the external LLM API.
 This module delegates to it — it never imports ``anthropic`` directly.
 """
 from __future__ import annotations
@@ -144,7 +144,7 @@ class ClaudeNLIBackend:
 
     def is_ready(self) -> bool:
         settings = get_settings()
-        return bool(settings.ANTHROPIC_API_KEY)
+        return bool(settings.GEMINI_API_KEY)
 
 
 # ── Service facade ────────────────────────────────────────────────────────────
@@ -165,9 +165,9 @@ class NLIService:
         self._backend_name = settings.NLI_BACKEND
 
         if self._backend_name == "claude":
-            if not settings.ANTHROPIC_API_KEY:
+            if not settings.GEMINI_API_KEY:
                 logger.warning(
-                    "NLI_BACKEND=claude but ANTHROPIC_API_KEY is not set; "
+                    "NLI_BACKEND=claude but GEMINI_API_KEY is not set; "
                     "NLI calls will fail at runtime."
                 )
             self._backend: LocalNLIBackend | ClaudeNLIBackend = ClaudeNLIBackend()

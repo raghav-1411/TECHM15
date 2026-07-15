@@ -13,7 +13,7 @@ Two backends, selected by ``P1_CLASSIFIER_BACKEND`` in Settings:
 ``ClaudeClassifierBackend``
     Structured JSON via ``app.llm.gemini.generate_structured()``.
     ONLY backend that routes clause text to an external API.
-    Requires ``ANTHROPIC_API_KEY``.
+    Requires ``GEMINI_API_KEY``.
 
 Output contract (both backends share identical shape):
     list[{"category": str, "confidence": float}]
@@ -168,11 +168,11 @@ class NLIClassifierBackend:
 
 class ClaudeClassifierBackend:
     """
-    Multi-label classification via the Anthropic Claude API.
+    Multi-label classification via the external Claude/Gemini API.
 
     Routes clause text EXCLUSIVELY through ``app.llm.gemini.generate_structured()``.
     This is the ONLY path where clause text leaves the local environment.
-    Requires ``ANTHROPIC_API_KEY`` in Settings.
+    Requires ``GEMINI_API_KEY`` in Settings.
     """
 
     _SCHEMA = {
@@ -209,7 +209,7 @@ class ClaudeClassifierBackend:
         )
 
         logger.info(
-            "ClaudeClassifierBackend: sending clause text to Anthropic API "
+            "ClaudeClassifierBackend: sending clause text to external LLM API "
             "(P1_CLASSIFIER_BACKEND=claude; data egress logged)"
         )
 

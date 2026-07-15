@@ -115,7 +115,7 @@ class TestNLIService:
         with patch("app.config.get_settings") as mock_settings:
             mock_settings.return_value.NLI_BACKEND = "local"
             mock_settings.return_value.NLI_MODEL = "some/model"
-            mock_settings.return_value.ANTHROPIC_API_KEY = ""
+            mock_settings.return_value.GEMINI_API_KEY = ""
             svc = NLIService()
         assert isinstance(svc._backend, LocalNLIBackend)
 
@@ -123,7 +123,7 @@ class TestNLIService:
         with patch("app.config.get_settings") as mock_settings:
             mock_settings.return_value.NLI_BACKEND = "claude"
             mock_settings.return_value.NLI_MODEL = "some/model"
-            mock_settings.return_value.ANTHROPIC_API_KEY = "sk-test"
+            mock_settings.return_value.GEMINI_API_KEY = "sk-test"
             svc = NLIService()
         assert isinstance(svc._backend, ClaudeNLIBackend)
 

@@ -1,1 +1,1 @@
-"""LLM gateway — the only layer that calls the Anthropic API."""
+"""LLM gateway — the only layer that calls the external LLM API."""

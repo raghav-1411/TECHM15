@@ -30,7 +30,7 @@ def _make_settings(p2_on: bool = False, neo4j: bool = False):
     cfg.P2_NLI_BATCH_SIZE = 16
     cfg.USE_NEO4J = neo4j
     cfg.NLI_BACKEND = "local"
-    cfg.ANTHROPIC_API_KEY = ""
+    cfg.GEMINI_API_KEY = ""
     cfg.DATABASE_URL = "sqlite:///:memory:"
     cfg.CORS_ORIGINS = ["*"]
     # P1 settings needed by main.py

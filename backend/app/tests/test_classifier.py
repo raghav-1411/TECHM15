@@ -117,7 +117,7 @@ def test_claude_backend_output_shape():
     with patch("app.parser.classifier.generate_structured", return_value=mock_response):
         with patch("app.parser.classifier.get_settings") as mock_settings:
             mock_settings.return_value.P1_LABEL_THRESHOLD = 0.35
-            mock_settings.return_value.ANTHROPIC_API_KEY = "test-key"
+            mock_settings.return_value.GEMINI_API_KEY = "test-key"
             result = backend.classify("Service Provider shall indemnify Client.")
 
     assert isinstance(result, list)
@@ -140,7 +140,7 @@ def test_claude_backend_filters_below_threshold():
     with patch("app.parser.classifier.generate_structured", return_value=mock_response):
         with patch("app.parser.classifier.get_settings") as mock_settings:
             mock_settings.return_value.P1_LABEL_THRESHOLD = 0.35
-            mock_settings.return_value.ANTHROPIC_API_KEY = "test-key"
+            mock_settings.return_value.GEMINI_API_KEY = "test-key"
             result = backend.classify("Service Provider shall indemnify Client.")
 
     categories = [r["category"] for r in result]
@@ -155,7 +155,7 @@ def test_claude_backend_returns_unclassified_on_empty_response():
     with patch("app.parser.classifier.generate_structured", return_value={"labels": []}):
         with patch("app.parser.classifier.get_settings") as mock_settings:
             mock_settings.return_value.P1_LABEL_THRESHOLD = 0.35
-            mock_settings.return_value.ANTHROPIC_API_KEY = "test-key"
+            mock_settings.return_value.GEMINI_API_KEY = "test-key"
             result = backend.classify("Some obscure text.")
 
     assert len(result) == 1
@@ -169,7 +169,7 @@ def test_claude_backend_result_never_empty():
     with patch("app.parser.classifier.generate_structured", side_effect=Exception("API error")):
         with patch("app.parser.classifier.get_settings") as mock_settings:
             mock_settings.return_value.P1_LABEL_THRESHOLD = 0.35
-            mock_settings.return_value.ANTHROPIC_API_KEY = "test-key"
+            mock_settings.return_value.GEMINI_API_KEY = "test-key"
             result = backend.classify("Some clause text.")
 
     assert len(result) >= 1
@@ -190,7 +190,7 @@ def test_both_backends_share_shape():
     with patch("app.parser.classifier.get_settings") as mock_settings:
         mock_settings.return_value.P1_LABEL_THRESHOLD = 0.35
         mock_settings.return_value.P1_LOW_CONFIDENCE_THRESHOLD = 0.50
-        mock_settings.return_value.ANTHROPIC_API_KEY = "test-key"
+        mock_settings.return_value.GEMINI_API_KEY = "test-key"
         with patch("app.parser.classifier.get_nli_service", return_value=mock_nli):
             nli_result = nli_backend.classify("Each party shall maintain confidentiality.")
 
@@ -222,7 +222,7 @@ def test_claude_output_sorted_descending():
     with patch("app.parser.classifier.generate_structured", return_value=mock_response):
         with patch("app.parser.classifier.get_settings") as mock_settings:
             mock_settings.return_value.P1_LABEL_THRESHOLD = 0.35
-            mock_settings.return_value.ANTHROPIC_API_KEY = "test-key"
+            mock_settings.return_value.GEMINI_API_KEY = "test-key"
             result = backend.classify("...")
 
     confidences = [r["confidence"] for r in result]
