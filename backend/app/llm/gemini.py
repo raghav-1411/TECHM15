@@ -23,6 +23,10 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 
 
+class LLMRefusal(RuntimeError):
+    """Raised when the model declines to complete a request (``stop_reason='refusal'``)."""
+
+
 def generate_structured(
     prompt: str,
     schema: Dict[str, Any],
@@ -90,6 +94,11 @@ def generate_structured(
             {"role": "user", "content": prompt + schema_instruction},
         ],
     )
+
+    # Branch on stop_reason BEFORE reading content — a refusal has no usable
+    # completion; callers must treat it as a scoped refusal, not a parse error.
+    if getattr(message, "stop_reason", None) == "refusal":
+        raise LLMRefusal("Model declined to complete the request (stop_reason='refusal').")
 
     raw_text: str = message.content[0].text.strip()
 

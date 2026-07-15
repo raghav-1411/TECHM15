@@ -73,6 +73,6 @@ class TestEdgeTypeOwnership:
         ownership = all_edge_types()
         assert ownership.get("VIOLATES") == "P4"
 
-    def test_p5_owns_has_redline(self):
+    def test_p5_owns_modifies(self):
         ownership = all_edge_types()
-        assert ownership.get("HAS_REDLINE") == "P5"
+        assert ownership.get("MODIFIES") == "P5"

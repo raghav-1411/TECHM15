@@ -187,7 +187,30 @@ class StructuredTableRecord(Base):
 # ── Findings ──────────────────────────────────────────────────────────────────
 
 class Finding(Base):
+    """
+    ``severity`` (policy, from a Playbook_Rule) and ``confidence`` (raw P4 NLI
+    score) are kept as SEPARATE columns and must never be blended.
+    ``extraction_confidence`` is a P1 Clause concept, not duplicated here —
+    read it off the related ``ClauseRecord`` instead.
+    """
     __tablename__ = "findings"
+    __table_args__ = (
+        CheckConstraint(
+            "status IS NULL OR status IN "
+            "('COMPLIANT','DEVIATING','VIOLATING','CONDITIONAL','NO_RULE','UNEVALUABLE')",
+            name="ck_findings_status",
+        ),
+        CheckConstraint(
+            "nli_label IS NULL OR nli_label IN ('entail','contradict','neutral')",
+            name="ck_findings_nli_label",
+        ),
+        CheckConstraint(
+            "confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)",
+            name="ck_findings_confidence_range",
+        ),
+        Index("ix_findings_clause_id", "clause_id"),
+        Index("ix_findings_rule_id", "rule_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     clause_id: Mapped[str] = mapped_column(
@@ -200,18 +223,42 @@ class Finding(Base):
     # Grounding invariant: set ONLY by citation_agent.py
     grounding_verified: Mapped[bool] = mapped_column(Boolean, default=False)
 
+    # ── P4: Legal Playbook Alignment additions ───────────────────────────────
+    rule_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("playbook_rules.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    risk_level: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    risk_category: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # raw NLI
+    nli_label: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    unfair_labels: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    condition_clause_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    effective_source: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    playbook_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    playbook_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
 
     clause: Mapped["ClauseRecord"] = relationship(back_populates="findings")
     review_actions: Mapped[list["ReviewAction"]] = relationship(back_populates="finding")
+    rule: Mapped[Optional["PlaybookRule"]] = relationship()
 
 
 # ── Review actions ────────────────────────────────────────────────────────────
 
 class ReviewAction(Base):
     __tablename__ = "review_actions"
+    __table_args__ = (
+        CheckConstraint(
+            "state IS NULL OR state IN ('PENDING','APPROVED','REJECTED','REASSIGNED')",
+            name="ck_review_actions_state",
+        ),
+        Index("ix_review_actions_state", "state"),
+        Index("ix_review_actions_redline_id", "redline_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     finding_id: Mapped[str] = mapped_column(
@@ -226,7 +273,87 @@ class ReviewAction(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+    # ── P4: approval-routing additions ───────────────────────────────────────
+    rule_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("playbook_rules.id", ondelete="SET NULL"), nullable=True
+    )
+    approver_role: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    state: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    decided_by: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    audit_event_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("audit_events.id", ondelete="SET NULL"), nullable=True
+    )
+
+    # ── P5: redline accept/reject additions ──────────────────────────────────
+    redline_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("proposed_redlines.redline_id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
     finding: Mapped["Finding"] = relationship(back_populates="review_actions")
+
+
+# ── P4: Legal Playbook Alignment ─────────────────────────────────────────────
+
+class Playbook(Base):
+    """A versioned legal playbook (a named collection of Playbook_Rule)."""
+    __tablename__ = "playbooks"
+    __table_args__ = (
+        Index("ix_playbooks_name", "name"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    rules: Mapped[list["PlaybookRule"]] = relationship(back_populates="playbook")
+
+
+class PlaybookRule(Base):
+    """
+    A single playbook rule.
+
+    Invariant: ``severity`` is a policy fact from the playbook — it is never
+    combined with a clause's ``extraction_confidence`` or an NLI ``confidence``.
+    """
+    __tablename__ = "playbook_rules"
+    __table_args__ = (
+        CheckConstraint(
+            "severity IN ('CRITICAL','HIGH','MEDIUM','LOW','INFO')",
+            name="ck_playbook_rules_severity",
+        ),
+        Index("ix_playbook_rules_playbook_id", "playbook_id"),
+        Index("ix_playbook_rules_category", "category"),
+        Index(
+            "ix_playbook_rules_unique_key_version",
+            "playbook_id", "rule_key", "version",
+            unique=True,
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    playbook_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("playbooks.id", ondelete="CASCADE"), nullable=False
+    )
+    rule_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    category: Mapped[str] = mapped_column(String(64), nullable=False)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    preferred_language: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    mandatory: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    approver_role: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    embedding_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    playbook: Mapped["Playbook"] = relationship(back_populates="rules")
 
 
 # ── P2: Dependency Edges ─────────────────────────────────────────────────────
@@ -488,6 +615,68 @@ class PriorityResolution(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+# ── P5: Redline Suggestions ───────────────────────────────────────────────────
+
+class ProposedRedline(Base):
+    """
+    A single proposed edit against a P3-effective governing clause, generated
+    in response to a P4 ``VIOLATES``/``DEVIATES_FROM`` finding.
+
+    Invariant: ``grounding_verified`` defaults false and is written ONLY by
+    ``citation_agent`` (string-match verification) — P5 never sets it.
+    Invariant: ``nli_score`` (raw NLI confidence) and the playbook's
+    ``severity`` (on the linked ``Finding``) are never blended.
+    """
+    __tablename__ = "proposed_redlines"
+    __table_args__ = (
+        CheckConstraint(
+            "operation IN ('insert','delete','replace')",
+            name="ck_proposed_redlines_operation",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING','VALIDATED','REJECTED','UNRESOLVED','UNEVALUABLE','ACCEPTED')",
+            name="ck_proposed_redlines_status",
+        ),
+        CheckConstraint(
+            "nli_score IS NULL OR (nli_score >= 0.0 AND nli_score <= 1.0)",
+            name="ck_proposed_redlines_nli_score",
+        ),
+        Index("ix_proposed_redlines_finding_id", "finding_id"),
+        Index("ix_proposed_redlines_status", "status"),
+        Index(
+            "ix_proposed_redlines_dedup",
+            "finding_id", "target_clause_id", "based_on_fallback", "operation", "revised_text",
+            unique=True,
+        ),
+    )
+
+    redline_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    finding_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("findings.id", ondelete="CASCADE"), nullable=False
+    )
+    target_clause_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("clauses.id", ondelete="CASCADE"), nullable=False
+    )
+    operation: Mapped[str] = mapped_column(String(16), nullable=False)
+    based_on_fallback: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("playbook_rules.id", ondelete="SET NULL"), nullable=True
+    )
+    original_text: Mapped[str] = mapped_column(Text, nullable=False)
+    revised_text: Mapped[str] = mapped_column(Text, nullable=False)
+    quoted_span: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # {page,char_start,char_end}
+    nli_validated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    nli_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Grounding invariant: set ONLY by citation_agent.py — P5 never writes this.
+    grounding_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    finding: Mapped["Finding"] = relationship()
+    target_clause: Mapped["ClauseRecord"] = relationship()
 
 
 # ── Audit events (hash-chained) ───────────────────────────────────────────────

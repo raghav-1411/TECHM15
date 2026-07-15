@@ -38,6 +38,8 @@ import os
 from typing import Any, Dict, List
 
 from app.config import get_settings
+from app.llm.gemini import generate_structured
+from app.services.nli import get_nli_service
 
 logger = logging.getLogger(__name__)
 
@@ -128,8 +130,6 @@ class NLIClassifierBackend:
     """
 
     def classify(self, clause_text: str) -> List[LabelResult]:
-        from app.services.nli import get_nli_service  # local import to avoid circular
-
         nli = get_nli_service()
         settings = get_settings()
         labels = load_taxonomy()
@@ -141,12 +141,13 @@ class NLIClassifierBackend:
             hypothesis = f"This clause is a {label} clause."
             try:
                 nli_result = nli.nli(premise=clause_text, hypothesis=hypothesis)
-                # Only the "entail" label confidence is used as per-label confidence
+                # Only "entail" carries confidence that the clause IS this label;
+                # the score on a non-entail result is confidence in *that* label,
+                # not in entailment, so it can't be inverted into a proxy for it.
                 if nli_result["label"] == "entail":
                     confidence = float(nli_result["score"])
                 else:
-                    # Treat non-entailment as low confidence (not zero, to preserve signal)
-                    confidence = max(0.0, 1.0 - float(nli_result["score"]))
+                    confidence = 0.0
             except Exception as exc:
                 logger.warning("NLI call failed for label '%s': %s", label, exc)
                 confidence = 0.0
@@ -194,9 +195,6 @@ class ClaudeClassifierBackend:
     }
 
     def classify(self, clause_text: str) -> List[LabelResult]:
-        # Import here — invariant: only llm/gemini.py touches the Anthropic API
-        from app.llm.gemini import generate_structured
-
         settings = get_settings()
         labels = load_taxonomy()
         label_list = ", ".join(f'"{lbl}"' for lbl in labels if lbl != UNCLASSIFIED)

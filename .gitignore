@@ -11,6 +11,9 @@ venv/
 # Node
 node_modules/
 dist/
+.next/
+next-env.d.ts
+*.tsbuildinfo
 
 # IDE / OS
 .vscode/

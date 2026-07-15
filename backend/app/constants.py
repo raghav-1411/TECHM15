@@ -104,16 +104,61 @@ class GapStatus(str, Enum):
 
 
 class P4EdgeType(str, Enum):
-    """Edges created by Pipeline 4 (Legal Playbook Alignment).  Reserved."""
+    """Edges created by Pipeline 4 (Legal Playbook Alignment)."""
+    COMPLIES_WITH = "COMPLIES_WITH"
     VIOLATES = "VIOLATES"
-    SATISFIES = "SATISFIES"
-    PARTIAL_COMPLIANCE = "PARTIAL_COMPLIANCE"
+    DEVIATES_FROM = "DEVIATES_FROM"
+    REQUIRES_APPROVAL_FROM = "REQUIRES_APPROVAL_FROM"
+
+
+class ComplianceStatus(str, Enum):
+    """P4 clause-level compliance verdict."""
+    COMPLIANT = "COMPLIANT"
+    DEVIATING = "DEVIATING"
+    VIOLATING = "VIOLATING"
+    CONDITIONAL = "CONDITIONAL"
+    NO_RULE = "NO_RULE"
+    UNEVALUABLE = "UNEVALUABLE"
+
+
+class ReviewActionState(str, Enum):
+    """State of a P4 approval-routing task (ORM ``review_actions``)."""
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    REASSIGNED = "REASSIGNED"
 
 
 class P5EdgeType(str, Enum):
-    """Edges created by Pipeline 5 (Redline Suggestions).  Reserved."""
-    HAS_REDLINE = "HAS_REDLINE"
-    SUGGESTED_BY = "SUGGESTED_BY"
+    """Edges created by Pipeline 5 (Redline Suggestions)."""
+    MODIFIES = "MODIFIES"
+    BASED_ON_FALLBACK = "BASED_ON_FALLBACK"
+    ACCEPTS = "ACCEPTS"
+    REJECTS = "REJECTS"
+    HAS_SOURCE_CITATION = "HAS_SOURCE_CITATION"
+
+
+class RedlineOperation(str, Enum):
+    """A single word-level edit operation within a proposed redline."""
+    INSERT = "insert"
+    DELETE = "delete"
+    REPLACE = "replace"
+
+
+class RedlineStatus(str, Enum):
+    """Lifecycle status of a P5 ``ProposedRedline`` row."""
+    PENDING = "PENDING"
+    VALIDATED = "VALIDATED"
+    REJECTED = "REJECTED"
+    UNRESOLVED = "UNRESOLVED"
+    UNEVALUABLE = "UNEVALUABLE"
+    ACCEPTED = "ACCEPTED"
+
+
+class ReviewActionType(str, Enum):
+    """Action recorded against a ``Proposed_Redline`` in the audit ledger."""
+    ACCEPT = "accept"
+    REJECT = "reject"
 
 
 # ── P1: Source types, document status, clause flags ──────────────────────────

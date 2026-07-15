@@ -97,6 +97,30 @@ class Settings(BaseSettings):
     # Below this role confidence the role is UNKNOWN + needs_human_confirmation=true
     P3_ROLE_CONFIDENCE_FLOOR: float = 0.55
 
+    # ── P4: Legal Playbook Alignment ──────────────────────────────────────────
+    # Master enable: when False all P4 endpoints return 501
+    ENABLE_P4_COMPLIANCE: bool = False
+    # Independently toggles Stage 4 unfair-term screening
+    UNFAIR_TOS_SCREENING: bool = False
+    # Qdrant collection holding embedded playbook rule statements
+    QDRANT_PLAYBOOK_COLLECTION: str = "playbook_rules"
+    # Top-k playbook rules retrieved per clause
+    PLAYBOOK_RETRIEVAL_TOPK: int = 5
+    # Cosine similarity floor for governing-rule retrieval; below → NO_RULE
+    PLAYBOOK_RETRIEVAL_THRESHOLD: float = 0.62
+
+    # ── P5: Redline Suggestions ───────────────────────────────────────────────
+    # Master enable: when False all P5 endpoints return 501
+    P5_REDLINE_ENABLED: bool = False
+    # Gates the Claude synthesis leg (Stage 3); off → skeleton-only diff
+    P5_LLM_SYNTHESIS_ENABLED: bool = False
+    # Entailment score floor for the NLI hard gate (Stage 4)
+    P5_NLI_THRESHOLD: float = 0.85
+    # Bounded regeneration attempts on NLI gate failure
+    P5_MAX_REDLINE_RETRIES: int = 2
+    # Export gate: require grounding_verified (set only by citation_agent)
+    P5_EXPORT_REQUIRE_GROUNDING: bool = True
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def _parse_cors(cls, v: object) -> object:
